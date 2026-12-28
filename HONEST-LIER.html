@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>صادق أم كذاب</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonts: Cairo / Tajawal for clean modern Arabic UI without tashkeel clutter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            polar: '#F1F3F4',
+            glacier: '#9CC6E0',
+            glacierDark: '#6CA5C9',
+            racing: '#E4002B',
+            racingDark: '#B80022',
+            charcoal: '#1E293B',
+            truth: '#10B981'
+          },
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Cairo', sans-serif;
+      background-color: #F1F3F4;
+      color: #1E293B;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .app-layer {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Glass Panels tailored to Polar White & Glacier Blue */
+    .glass-panel {
+      background: rgba(241, 243, 244, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(156, 198, 224, 0.65);
+      box-shadow: 0 20px 45px rgba(30, 41, 59, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .glass-blue {
+      background: rgba(156, 198, 224, 0.28);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(156, 198, 224, 0.85);
+    }
+
+    .btn-primary {
+      background: #E4002B;
+      color: #FFFFFF;
+      box-shadow: 0 10px 24px rgba(228, 0, 43, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .btn-primary:hover {
+      background: #B80022;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px rgba(228, 0, 43, 0.35);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.97);
+    }
+
+    .btn-secondary {
+      background: #9CC6E0;
+      color: #1E293B;
+      box-shadow: 0 8px 20px rgba(108, 165, 201, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .btn-secondary:hover {
+      background: #84B7D6;
+      transform: translateY(-2px);
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.97);
+    }
+
+    /* 3D Flip Card Stage */
+    .perspective-stage {
+      perspective: 1400px;
+    }
+
+    .flip-card {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      min-height: 410px;
+      transform-style: preserve-3d;
+      transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+
+    .flip-card.is-flipped {
+      transform: rotateY(180deg);
+    }
+
+    .flip-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 28px;
+      overflow: hidden;
+    }
+
+    .flip-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Urgent Pulse for Last 10s */
+    @keyframes urgentPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(228, 0, 43, 0.55);
+      }
+      50% {
+        box-shadow: 0 0 0 18px rgba(228, 0, 43, 0);
+      }
+    }
+
+    .urgent-pulse {
+      animation: urgentPulse 1s infinite;
+    }
+
+    /* Floating subtle animation */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .float-slow {
+      animation: floatSlow 4s ease-in-out infinite;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(156, 198, 224, 0.2);
+      border-radius: 99px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #9CC6E0;
+      border-radius: 99px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #6CA5C9;
+    }
+
+    /* Toast container */
+    #toast-container {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      width: 90%;
+      max-width: 420px;
+    }
+
+    .toast-item {
+      background: #1E293B;
+      color: #F1F3F4;
+      padding: 12px 18px;
+      border-radius: 16px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 30px rgba(30, 41, 59, 0.25);
+      pointer-events: auto;
+    }
+
+    .toast-item.error {
+      background: #E4002B;
+      color: #FFFFFF;
+    }
+
+    .toast-item.success {
+      background: #10B981;
+      color: #FFFFFF;
+    }
+
+    /* Screen visibility */
+    .screen {
+      display: none;
+    }
+    .screen.active {
+      display: flex;
+    }
+  </style>
+</head>
+<body class="font-cairo text-charcoal bg-polar">
+  <!-- 3D Three.js Canvas Background -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Toast Notification Layer -->
+  <div id="toast-container"></div>
+
+  <!-- Custom Confirm Modal (No alert/confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-charcoal/40 backdrop-blur-sm p-4">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 text-center">
+      <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-racing/10 text-racing">
+        <i data-lucide="alert-triangle" class="h-7 w-7"></i>
+      </div>
+      <h3 id="confirm-title" class="text-xl font-extrabold text-charcoal mb-2">تأكيد الإجراء</h3>
+      <p id="confirm-message" class="text-sm font-semibold text-charcoal/75 mb-6"></p>
+      <div class="flex items-center justify-center gap-3">
+        <button id="confirm-cancel-btn" class="flex-1 rounded-2xl border border-glacier bg-polar px-4 py-3 font-bold text-charcoal hover:bg-glacier/20 transition">إلغاء</button>
+        <button id="confirm-ok-btn" class="btn-primary flex-1 rounded-2xl px-4 py-3 font-bold">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Layer -->
+  <div class="app-layer">
+    <!-- Top Header (Hidden during privacy/card lock if desired) -->
+    <header id="app-header" class="w-full px-4 py-3 sm:px-8 sm:py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-racing text-white shadow-lg shadow-racing/25">
+          <i data-lucide="layers" class="h-6 w-6"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-charcoal leading-tight">صادق أم كذاب</h1>
+          <p class="text-xs font-bold text-charcoal/60">نظام اللعب الجماعي على جهاز واحد</p>
+        </div>
+      </div>
+
+      <div id="header-actions" class="flex items-center gap-2">
+        <button id="btn-open-bulletin" class="hidden rounded-2xl glass-panel px-3 py-2 text-sm font-bold text-charcoal hover:bg-glacier/30 transition flex items-center gap-2">
+          <i data-lucide="scroll-text" class="h-4 w-4 text-racing"></i>
+          <span class="hidden sm:inline">النشرة التفصيلية</span>
+        </button>
+        <button id="btn-open-players" class="hidden rounded-2xl glass-panel px-3 py-2 text-sm font-bold text-charcoal hover:bg-glacier/30 transition flex items-center gap-2">
+          <i data-lucide="users" class="h-4 w-4 text-glacierDark"></i>
+          <span class="hidden sm:inline">إدارة اللاعبين</span>
+        </button>
+        <button id="btn-sound-toggle" class="rounded-2xl glass-panel p-2.5 text-charcoal hover:bg-glacier/30 transition" title="تشغيل أو كتم الصوت">
+          <i id="sound-icon" data-lucide="volume-2" class="h-5 w-5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: Welcome & Auto-Save Resume -->
+    <section id="screen-welcome" class="screen active flex-1 items-center justify-center px-4 py-8">
+      <div class="glass-panel w-full max-w-2xl rounded-[32px] p-6 sm:p-10 text-center">
+        <div class="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-glacier/40 border border-glacier text-charcoal float-slow shadow-xl">
+          <i data-lucide="sparkles" class="h-10 w-10 text-racing"></i>
+        </div>
+        <h2 class="text-3xl sm:text-5xl font-black text-charcoal mb-3">صادق أم كذاب</h2>
+        <p class="text-base sm:text-lg font-semibold text-charcoal/70 max-w-lg mx-auto mb-8">
+          اكشف البطاقة الغريبة واشرحها للفريق المنافس بأسلوبك إما بصدق أو بكذب مقنع وخلهم يقعون في الفخ
+        </p>
+
+        <!-- Saved Game Banner (shown if localStorage has data) -->
+        <div id="resume-box" class="hidden mb-6 rounded-3xl bg-glacier/25 border border-glacier p-5 text-right">
+          <div class="flex items-center justify-between flex-wrap gap-3">
+            <div class="flex items-center gap-3">
+              <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-charcoal text-white">
+                <i data-lucide="save" class="h-5 w-5"></i>
+              </div>
+              <div>
+                <p class="font-extrabold text-charcoal text-base">تم العثور على لعبة محفوظة</p>
+                <p id="resume-meta" class="text-xs font-bold text-charcoal/65"></p>
+              </div>
+            </div>
+            <button id="btn-resume-game" class="btn-secondary rounded-2xl px-6 py-3 font-extrabold text-sm flex items-center gap-2">
+              <i data-lucide="play" class="h-4 w-4"></i>
+              <span>إكمال اللعبة السابقة</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <button id="btn-start-setup" class="btn-primary w-full sm:w-auto rounded-2xl px-10 py-4 text-lg font-extrabold flex items-center justify-center gap-2">
+            <i data-lucide="plus-circle" class="h-5 w-5"></i>
+            <span>بدء لعبة جديدة</span>
+          </button>
+          <button id="btn-how-to-play" class="btn-secondary w-full sm:w-auto rounded-2xl px-8 py-4 text-lg font-extrabold flex items-center justify-center gap-2">
+            <i data-lucide="help-circle" class="h-5 w-5"></i>
+            <span>طريقة اللعب</span>
+          </button>
+        </div>
+
+        <!-- Quick Rules Toggle -->
+        <div id="rules-box" class="hidden mt-8 rounded-3xl bg-polar/90 border border-glacier/70 p-5 text-right grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="rounded-2xl bg-white/70 p-4 border border-glacier/40">
+            <p class="font-extrabold text-racing mb-1">1 الكرت المخفي</p>
+            <p class="text-xs font-semibold text-charcoal/75">يستلم اللاعب الجهاز ويكشف صورة غريبة ويختار أن يشرحها بصدق أو بكذب</p>
+          </div>
+          <div class="rounded-2xl bg-white/70 p-4 border border-glacier/40">
+            <p class="font-extrabold text-glacierDark mb-1">2 شرح للفريق المنافس</p>
+            <p class="text-xs font-semibold text-charcoal/75">يحصل اللاعب على وقت تحضير قصير ثم مؤقت للشرح أمام الفريق الآخر فقط</p>
+          </div>
+          <div class="rounded-2xl bg-white/70 p-4 border border-glacier/40">
+            <p class="font-extrabold text-charcoal mb-1">3 التصويت والنقاط</p>
+            <p class="text-xs font-semibold text-charcoal/75">يصوت كل لاعب من المنافسين بشكل فردي والفريق الذي ينجح بالخداع أو الكشف يحصد النقاط</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: Setup Flow -->
+    <section id="screen-setup" class="screen flex-1 items-start justify-center px-4 py-6">
+      <div class="glass-panel w-full max-w-4xl rounded-[32px] p-5 sm:p-8">
+        <div class="flex items-center justify-between flex-wrap gap-3 mb-6 pb-4 border-b border-glacier/50">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-charcoal">إعداد اللعبة الجديدة</h2>
+            <p class="text-sm font-semibold text-charcoal/65">حدد عدد اللاعبين والفرق وترتيب الأدوار</p>
+          </div>
+          <button id="btn-back-welcome" class="rounded-2xl bg-white/70 border border-glacier px-4 py-2 font-bold text-sm text-charcoal hover:bg-glacier/20 transition flex items-center gap-2">
+            <i data-lucide="arrow-right" class="h-4 w-4"></i>
+            <span>رجوع</span>
+          </button>
+        </div>
+
+        <!-- Step Controls: Count & Settings -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div class="rounded-2xl bg-white/70 border border-glacier/60 p-4">
+            <label class="block text-xs font-extrabold text-charcoal/65 mb-2">عدد اللاعبين</label>
+            <div class="flex items-center justify-between">
+              <button id="btn-count-minus" class="h-10 w-10 rounded-xl bg-polar border border-glacier font-black text-lg hover:bg-glacier/30 transition">-</button>
+              <span id="setup-player-count" class="text-2xl font-black text-charcoal">6</span>
+              <button id="btn-count-plus" class="h-10 w-10 rounded-xl bg-polar border border-glacier font-black text-lg hover:bg-glacier/30 transition">+</button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white/70 border border-glacier/60 p-4">
+            <label class="block text-xs font-extrabold text-charcoal/65 mb-2">مدة الشرح بالثواني</label>
+            <div class="flex items-center justify-between">
+              <button id="btn-time-minus" class="h-10 w-10 rounded-xl bg-polar border border-glacier font-black text-lg hover:bg-glacier/30 transition">-</button>
+              <span id="setup-main-time" class="text-2xl font-black text-charcoal">60</span>
+              <button id="btn-time-plus" class="h-10 w-10 rounded-xl bg-polar border border-glacier font-black text-lg hover:bg-glacier/30 transition">+</button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white/70 border border-glacier/60 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-charcoal/65">ميزة الجوكر</p>
+              <p class="text-sm font-bold text-charcoal">تغيير الصورة أو مضاعفة النقاط</p>
+            </div>
+            <label class="relative inline-flex cursor-pointer items-center">
+              <input id="setup-joker-toggle" type="checkbox" class="peer sr-only" checked>
+              <div class="h-7 w-13 rounded-full bg-charcoal/20 after:content-[''] after:absolute after:top-1 after:right-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:bg-racing peer-checked:after:-translate-x-6" style="width: 52px;"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Players Names Grid -->
+        <div class="mb-6">
+          <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <h3 class="text-base font-extrabold text-charcoal">أسماء اللاعبين والفرق والأدوار</h3>
+            <div class="flex items-center gap-2">
+              <button id="btn-random-teams" class="rounded-xl bg-glacier/40 border border-glacier px-3 py-1.5 text-xs font-extrabold text-charcoal hover:bg-glacier/70 transition flex items-center gap-1.5">
+                <i data-lucide="shuffle" class="h-3.5 w-3.5"></i>
+                <span>توزيع فرق عشوائي</span>
+              </button>
+              <button id="btn-random-order" class="rounded-xl bg-charcoal text-white px-3 py-1.5 text-xs font-extrabold hover:bg-charcoal/85 transition flex items-center gap-1.5">
+                <i data-lucide="list-ordered" class="h-3.5 w-3.5"></i>
+                <span>ترتيب أدوار عشوائي</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="setup-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[380px] overflow-y-auto pl-1">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+        <!-- Team Balance Summary -->
+        <div class="grid grid-cols-2 gap-3 mb-6">
+          <div class="rounded-2xl bg-glacier/30 border border-glacier p-3 text-center">
+            <p class="text-xs font-bold text-charcoal/70">الفريق الأول</p>
+            <p id="team1-count-label" class="text-xl font-black text-charcoal">3 لاعبين</p>
+          </div>
+          <div class="rounded-2xl bg-racing/10 border border-racing/40 p-3 text-center">
+            <p class="text-xs font-bold text-racing/80">الفريق الثاني</p>
+            <p id="team2-count-label" class="text-xl font-black text-racing">3 لاعبين</p>
+          </div>
+        </div>
+
+        <button id="btn-launch-game" class="btn-primary w-full rounded-2xl py-4 text-lg font-black flex items-center justify-center gap-2">
+          <i data-lucide="rocket" class="h-5 w-5"></i>
+          <span>انطلاق اللعبة</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: Pass Device Privacy Transition -->
+    <section id="screen-pass" class="screen flex-1 items-center justify-center px-4 py-8">
+      <div class="glass-panel w-full max-w-lg rounded-[32px] p-8 sm:p-10 text-center">
+        <div id="pass-icon-box" class="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-charcoal text-white shadow-xl float-slow">
+          <i data-lucide="shield-check" class="h-10 w-10"></i>
+        </div>
+        <p id="pass-subtitle" class="text-sm font-extrabold text-racing mb-2">حماية الخصوصية</p>
+        <h2 id="pass-title" class="text-2xl sm:text-3xl font-black text-charcoal mb-3">اعط الجهاز للاعب</h2>
+        <p id="pass-team-badge" class="inline-block rounded-full px-4 py-1.5 text-sm font-extrabold mb-6"></p>
+        <p id="pass-desc" class="text-sm font-semibold text-charcoal/70 mb-8">تأكد من عدم نظر أي لاعب آخر إلى الشاشة قبل المتابعة</p>
+        <button id="btn-pass-ready" class="btn-primary w-full rounded-2xl py-4 text-lg font-extrabold flex items-center justify-center gap-2">
+          <i data-lucide="check-circle" class="h-5 w-5"></i>
+          <span id="pass-btn-text">انا جاهز</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: Player Hidden 3D Card & Dual Explanation (Host Locked) -->
+    <section id="screen-card" class="screen flex-1 items-center justify-center px-4 py-4">
+      <div class="w-full max-w-5xl flex flex-col items-center">
+        <!-- Lock Indicator -->
+        <div class="mb-4 flex items-center gap-2 rounded-full bg-charcoal text-white px-4 py-1.5 text-xs font-bold shadow-lg">
+          <i data-lucide="lock" class="h-3.5 w-3.5 text-glacier"></i>
+          <span>لوحة الهوست مقفلة لحين انتهاء دور اللاعب</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full items-start">
+          <!-- Left / Top: 3D Flip Card -->
+          <div class="perspective-stage flex flex-col items-center">
+            <div id="the-flip-card" class="flip-card">
+              <!-- Card Front (Hidden) -->
+              <div class="flip-face glass-panel flex flex-col items-center justify-center p-8 text-center border-2 border-glacier">
+                <div class="h-24 w-24 rounded-3xl bg-glacier/40 flex items-center justify-center mb-5 shadow-inner border border-glacier">
+                  <i data-lucide="eye-off" class="h-12 w-12 text-charcoal"></i>
+                </div>
+                <h3 class="text-2xl font-black text-charcoal mb-2">كرت مخفي</h3>
+                <p class="text-sm font-bold text-charcoal/65 mb-6">اضغط على الكرت لكشف الصورة الغريبة</p>
+                <span class="rounded-full bg-racing text-white px-5 py-2 text-sm font-extrabold shadow-lg shadow-racing/25">اكشف الكرت</span>
+              </div>
+
+              <!-- Card Back (Image + Title) -->
+              <div class="flip-face flip-back glass-panel flex flex-col justify-between p-4 border-2 border-racing/40 bg-white">
+                <div class="flex items-center justify-between mb-2">
+                  <span id="card-source-badge" class="rounded-full bg-glacier/40 px-3 py-1 text-xs font-extrabold text-charcoal">مشهد عجيب</span>
+                  <h4 id="card-scene-title" class="text-base font-black text-charcoal">عنوان المشهد</h4>
+                </div>
+                <div id="card-visual-container" class="relative w-full h-64 sm:h-72 rounded-2xl overflow-hidden bg-polar border border-glacier/50 flex items-center justify-center">
+                  <!-- SVG or AI Generated Image goes here -->
+                </div>
+                <div class="mt-3 flex items-center justify-between gap-2">
+                  <button id="btn-ai-generate" type="button" class="flex-1 rounded-xl bg-charcoal text-white px-3 py-2 text-xs font-extrabold hover:bg-charcoal/85 transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="wand-2" class="h-4 w-4 text-glacier"></i>
+                    <span id="btn-ai-text">توليد صورة جديدة بالذكاء الاصطناعي</span>
+                  </button>
+                  <button id="btn-swap-local" type="button" class="rounded-xl bg-glacier/40 border border-glacier px-3 py-2 text-xs font-extrabold text-charcoal hover:bg-glacier/70 transition flex items-center gap-1" title="تغيير سريع من المكتبة">
+                    <i data-lucide="refresh-cw" class="h-4 w-4"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Prep Timer inside Card View -->
+            <div class="mt-4 w-full max-w-[440px] glass-panel rounded-2xl px-4 py-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="timer" class="h-5 w-5 text-racing"></i>
+                <span class="text-sm font-extrabold text-charcoal">وقت التحضير</span>
+              </div>
+              <span id="card-prep-timer" class="text-xl font-black text-charcoal">15</span>
+            </div>
+          </div>
+
+          <!-- Right / Bottom: Dual Choice Panel (Truth vs Lie) -->
+          <div id="card-choices-panel" class="hidden glass-panel rounded-[28px] p-5 sm:p-6 w-full">
+            <h3 class="text-xl font-black text-charcoal mb-1">اختر أسلوبك في الشرح</h3>
+            <p class="text-xs font-bold text-charcoal/65 mb-5">بمجرد اختيار صادق أو كذاب سيختفي الخيار الآخر ويحفظ قرارك سريا</p>
+
+            <div class="space-y-4">
+              <!-- Truth Card -->
+              <div id="choice-truth-box" class="rounded-2xl bg-truth/10 border-2 border-truth/40 p-4 transition">
+                <div class="flex items-center justify-between mb-3">
+                  <div class="flex items-center gap-2">
+                    <div class="h-8 w-8 rounded-xl bg-truth text-white flex items-center justify-center">
+                      <i data-lucide="check" class="h-5 w-5"></i>
+                    </div>
+                    <h4 class="text-lg font-black text-charcoal">خيار صادق</h4>
+                  </div>
+                  <button id="btn-pick-truth" class="rounded-xl bg-truth text-white px-4 py-2 text-xs font-extrabold hover:opacity-90 transition">اعتماد صادق</button>
+                </div>
+                <ul id="truth-points-list" class="space-y-1.5 text-sm font-bold text-charcoal/85 pr-2">
+                  <!-- Populated dynamically -->
+                </ul>
+              </div>
+
+              <!-- Lie Card -->
+              <div id="choice-lie-box" class="rounded-2xl bg-racing/10 border-2 border-racing/40 p-4 transition">
+                <div class="flex items-center justify-between mb-3">
+                  <div class="flex items-center gap-2">
+                    <div class="h-8 w-8 rounded-xl bg-racing text-white flex items-center justify-center">
+                      <i data-lucide="flame" class="h-5 w-5"></i>
+                    </div>
+                    <h4 class="text-lg font-black text-charcoal">خيار كذاب</h4>
+                  </div>
+                  <button id="btn-pick-lie" class="btn-primary rounded-xl px-4 py-2 text-xs font-extrabold">اعتماد كذاب</button>
+                </div>
+                <ul id="lie-points-list" class="space-y-1.5 text-sm font-bold text-charcoal/85 pr-2">
+                  <!-- Populated dynamically -->
+                </ul>
+              </div>
+            </div>
+
+            <!-- Joker Use Button for active player -->
+            <div id="player-joker-area" class="hidden mt-4 rounded-2xl bg-glacier/30 border border-glacier p-3 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="crown" class="h-5 w-5 text-racing"></i>
+                <span class="text-xs font-extrabold text-charcoal">لديك جوكر متاح لهذه الجولة</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-joker-swap" class="rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-charcoal border border-glacier hover:bg-glacier/20 transition">تغيير الصورة</button>
+                <button id="btn-joker-double" class="rounded-xl bg-charcoal px-3 py-1.5 text-xs font-extrabold text-white hover:bg-charcoal/85 transition">مضاعفة النقاط</button>
+              </div>
+            </div>
+
+            <!-- Done viewing -> Return to Host -->
+            <div id="done-viewing-area" class="hidden mt-5 pt-4 border-t border-glacier/60">
+              <p class="text-xs font-extrabold text-truth mb-3 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="h-4 w-4"></i>
+                <span id="picked-confirm-text">تم حفظ اختيارك سريا</span>
+              </p>
+              <button id="btn-finish-card-view" class="btn-primary w-full rounded-2xl py-3.5 font-extrabold text-base flex items-center justify-center gap-2">
+                <i data-lucide="arrow-left-circle" class="h-5 w-5"></i>
+                <span>اعط الجهاز للهوست لبدء الشرح</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 5: Host Control Panel -->
+    <section id="screen-host" class="screen flex-1 items-start justify-center px-4 py-4">
+      <div class="w-full max-w-5xl space-y-4">
+        <!-- Scoreboard Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="glass-blue rounded-3xl p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-charcoal/70">الفريق الأول</p>
+              <p id="host-team1-score" class="text-3xl font-black text-charcoal">0</p>
+            </div>
+            <div class="h-11 w-11 rounded-2xl bg-glacier flex items-center justify-center text-charcoal">
+              <i data-lucide="shield" class="h-6 w-6"></i>
+            </div>
+          </div>
+
+          <div class="hidden sm:flex glass-panel rounded-3xl p-4 flex-col items-center justify-center text-center">
+            <p class="text-xs font-extrabold text-charcoal/60">الجولة الحالية</p>
+            <p id="host-round-number" class="text-2xl font-black text-charcoal">1</p>
+          </div>
+
+          <div class="glass-panel border-racing/40 rounded-3xl p-4 flex items-center justify-between" style="background: rgba(228,0,43,0.08);">
+            <div>
+              <p class="text-xs font-extrabold text-racing/85">الفريق الثاني</p>
+              <p id="host-team2-score" class="text-3xl font-black text-racing">0</p>
+            </div>
+            <div class="h-11 w-11 rounded-2xl bg-racing flex items-center justify-center text-white">
+              <i data-lucide="flame" class="h-6 w-6"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Turn & Timer Panel -->
+        <div class="glass-panel rounded-[32px] p-5 sm:p-8">
+          <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+            <!-- Turn Info -->
+            <div class="text-center md:text-right flex-1">
+              <span id="host-turn-team-badge" class="inline-block rounded-full px-4 py-1 text-xs font-extrabold mb-3"></span>
+              <h2 id="host-turn-player" class="text-2xl sm:text-4xl font-black text-charcoal mb-2">اسم اللاعب</h2>
+              <p id="host-turn-target" class="text-sm font-bold text-charcoal/70 mb-3">يشرح الكرت للفريق المنافس</p>
+              <div class="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                <span id="host-joker-status" class="hidden rounded-xl bg-charcoal text-white px-3 py-1 text-xs font-extrabold flex items-center gap-1">
+                  <i data-lucide="crown" class="h-3.5 w-3.5 text-glacier"></i>
+                  <span>مضاعفة النقاط مفعلة</span>
+                </span>
+                <button id="btn-show-card-to-player" class="btn-secondary rounded-xl px-4 py-2 text-xs font-extrabold flex items-center gap-1.5">
+                  <i data-lucide="eye" class="h-4 w-4"></i>
+                  <span>تسليم الجهاز لكشف الكرت</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Main Timer Circle -->
+            <div id="timer-ring-box" class="relative h-44 w-44 rounded-full glass-panel flex flex-col items-center justify-center border-4 border-glacier transition-colors duration-300">
+              <p id="timer-phase-label" class="text-xs font-extrabold text-charcoal/65">مؤقت الشرح</p>
+              <span id="host-timer-display" class="text-5xl font-black text-charcoal tabular-nums">60</span>
+              <p class="text-[11px] font-bold text-charcoal/50">ثانية</p>
+            </div>
+          </div>
+
+          <!-- Timer Controls -->
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <button id="btn-timer-start" class="btn-primary rounded-2xl px-6 py-3 text-sm font-extrabold flex items-center gap-2">
+              <i data-lucide="play" class="h-4 w-4"></i>
+              <span>بدء المؤقت</span>
+            </button>
+            <button id="btn-timer-pause" class="rounded-2xl bg-charcoal text-white px-5 py-3 text-sm font-extrabold hover:bg-charcoal/85 transition flex items-center gap-2">
+              <i data-lucide="pause" class="h-4 w-4"></i>
+              <span>إيقاف مؤقت</span>
+            </button>
+            <button id="btn-timer-reset" class="rounded-2xl bg-white border border-glacier px-4 py-3 text-sm font-extrabold text-charcoal hover:bg-glacier/20 transition flex items-center gap-2">
+              <i data-lucide="rotate-ccw" class="h-4 w-4"></i>
+              <span>إعادة</span>
+            </button>
+            <button id="btn-timer-add15" class="rounded-2xl bg-glacier/40 border border-glacier px-4 py-3 text-sm font-extrabold text-charcoal hover:bg-glacier/70 transition">+15 ثانية</button>
+            <button id="btn-timer-add30" class="rounded-2xl bg-glacier/40 border border-glacier px-4 py-3 text-sm font-extrabold text-charcoal hover:bg-glacier/70 transition">+30 ثانية</button>
+          </div>
+
+          <!-- Proceed to Voting -->
+          <div class="mt-6 pt-5 border-t border-glacier/50 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p class="text-xs font-bold text-charcoal/65">بعد انتهاء الشرح انتقل إلى شاشة تصويت الفريق المنافس</p>
+            <button id="btn-go-voting" class="w-full sm:w-auto rounded-2xl bg-charcoal text-white px-8 py-3.5 text-sm font-extrabold hover:bg-charcoal/90 transition flex items-center justify-center gap-2 shadow-lg">
+              <i data-lucide="vote" class="h-5 w-5 text-glacier"></i>
+              <span>بدء تصويت الفريق المنافس</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Turn Order Ribbon -->
+        <div class="glass-panel rounded-3xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-extrabold text-charcoal">ترتيب الأدوار الحالي</h3>
+            <span class="text-xs font-bold text-charcoal/60">اللاعب المميز باللون الأحمر عليه الدور</span>
+          </div>
+          <div id="host-turn-ribbon" class="flex items-center gap-2 overflow-x-auto pb-1">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: Opposing Team Voting -->
+    <section id="screen-voting" class="screen flex-1 items-center justify-center px-4 py-6">
+      <div class="glass-panel w-full max-w-2xl rounded-[32px] p-5 sm:p-8">
+        <div class="text-center mb-6">
+          <span class="inline-block rounded-full bg-glacier/40 px-4 py-1 text-xs font-extrabold text-charcoal mb-2">تصويت الفريق المنافس</span>
+          <h2 id="voting-title" class="text-2xl sm:text-3xl font-black text-charcoal mb-1">هل كان اللاعب صادق أم كذاب</h2>
+          <p class="text-sm font-semibold text-charcoal/65">صوت لكل لاعب من الفريق المنافس بشكل فردي</p>
+        </div>
+
+        <div id="voting-players-list" class="space-y-3 mb-6">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="btn-back-to-host-from-vote" class="rounded-2xl bg-white border border-glacier px-5 py-3.5 text-sm font-extrabold text-charcoal hover:bg-glacier/20 transition">عودة للوحة الهوست</button>
+          <button id="btn-reveal-truth" class="btn-primary flex-1 rounded-2xl py-3.5 text-base font-extrabold flex items-center justify-center gap-2">
+            <i data-lucide="sparkles" class="h-5 w-5"></i>
+            <span>كشف الحقيقة واحتساب النقاط</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: Reveal Result -->
+    <section id="screen-reveal" class="screen flex-1 items-center justify-center px-4 py-6">
+      <div id="reveal-card-container" class="glass-panel w-full max-w-2xl rounded-[32px] p-6 sm:p-8 text-center border-2">
+        <div id="reveal-icon-box" class="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-3xl text-white shadow-xl">
+          <i id="reveal-icon" data-lucide="check" class="h-10 w-10"></i>
+        </div>
+        <p class="text-xs font-extrabold text-charcoal/65 mb-1">الحقيقة هي</p>
+        <h2 id="reveal-verdict" class="text-4xl sm:text-5xl font-black mb-2">صادق</h2>
+        <p id="reveal-summary" class="text-sm sm:text-base font-bold text-charcoal/80 mb-6"></p>
+
+        <!-- Image preview inside reveal -->
+        <div id="reveal-image-box" class="mx-auto mb-5 w-full max-w-sm h-48 rounded-2xl overflow-hidden border border-glacier/60 bg-white"></div>
+
+        <!-- Voters Breakdown -->
+        <div id="reveal-voters-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-right mb-6">
+          <!-- Populated dynamically -->
+        </div>
+
+        <button id="btn-next-turn" class="btn-primary w-full rounded-2xl py-4 text-lg font-extrabold flex items-center justify-center gap-2">
+          <i data-lucide="arrow-left" class="h-5 w-5"></i>
+          <span>الانتقال للدور التالي</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- SLIDE-OVER PANEL: Host Bulletin / Round Log -->
+  <div id="drawer-bulletin" class="fixed inset-0 z-40 hidden bg-charcoal/40 backdrop-blur-sm justify-end">
+    <div class="glass-panel h-full w-full max-w-lg bg-polar p-5 sm:p-6 flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between pb-4 border-b border-glacier/60 mb-4">
+        <div class="flex items-center gap-2">
+          <i data-lucide="scroll-text" class="h-6 w-6 text-racing"></i>
+          <h3 class="text-xl font-black text-charcoal">النشرة التفصيلية</h3>
+        </div>
+        <button id="btn-close-bulletin" class="rounded-xl bg-white p-2 border border-glacier hover:bg-glacier/20 transition">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <!-- Filter Tabs -->
+      <div class="flex items-center gap-2 mb-4">
+        <button data-filter="all" class="bulletin-filter flex-1 rounded-xl bg-charcoal text-white py-2 text-xs font-extrabold">الكل</button>
+        <button data-filter="1" class="bulletin-filter flex-1 rounded-xl bg-glacier/30 text-charcoal py-2 text-xs font-extrabold">الفريق الأول</button>
+        <button data-filter="2" class="bulletin-filter flex-1 rounded-xl bg-racing/10 text-racing py-2 text-xs font-extrabold">الفريق الثاني</button>
+      </div>
+
+      <div id="bulletin-list" class="flex-1 overflow-y-auto space-y-3 pl-1">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER PANEL: Player Management & Kick/Suspend/Restore -->
+  <div id="drawer-players" class="fixed inset-0 z-40 hidden bg-charcoal/40 backdrop-blur-sm justify-end">
+    <div class="glass-panel h-full w-full max-w-lg bg-polar p-5 sm:p-6 flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between pb-4 border-b border-glacier/60 mb-4">
+        <div class="flex items-center gap-2">
+          <i data-lucide="users" class="h-6 w-6 text-glacierDark"></i>
+          <h3 class="text-xl font-black text-charcoal">إدارة اللاعبين والطرد</h3>
+        </div>
+        <button id="btn-close-players" class="rounded-xl bg-white p-2 border border-glacier hover:bg-glacier/20 transition">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+
+      <div id="players-manage-list" class="flex-1 overflow-y-auto space-y-3 pl-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="pt-4 mt-4 border-t border-glacier/60">
+        <button id="btn-reset-full-game" class="w-full rounded-2xl border-2 border-racing text-racing py-3 text-sm font-extrabold hover:bg-racing hover:text-white transition">إنهاء اللعبة والبدء من جديد</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. AUDIO EFFECTS (WEB AUDIO API) & 3D BACKGROUND (THREE.JS)
+    // =========================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!soundEnabled) return null;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) audioCtx = new AudioContextClass();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function playTone(freq, duration = 0.12, type = 'sine', gainPeak = 0.08) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, ctx.currentTime + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration + 0.02);
+      } catch (e) {}
+    }
+
+    const sfx = {
+      click: () => playTone(520, 0.07, 'triangle', 0.06),
+      flip: () => {
+        playTone(360, 0.09, 'sine', 0.07);
+        setTimeout(() => playTone(580, 0.11, 'sine', 0.06), 60);
+      },
+      tick: () => playTone(880, 0.05, 'sine', 0.04),
+      truth: () => {
+        playTone(523.25, 0.12, 'triangle', 0.08);
+        setTimeout(() => playTone(659.25, 0.14, 'triangle', 0.08), 90);
+        setTimeout(() => playTone(783.99, 0.22, 'triangle', 0.09), 180);
+      },
+      lie: () => {
+        playTone(311.13, 0.15, 'sawtooth', 0.06);
+        setTimeout(() => playTone(233.08, 0.25, 'sawtooth', 0.06), 120);
+      }
+    };
+
+    const threeState = {
+      urgent: false,
+      scene: null,
+      camera: null,
+      renderer: null,
+      meshes: [],
+      baseLightColor: 0x9cc6e0,
+      urgentLightColor: 0xe4002b
+    };
+
+    function initThreeBG() {
+      const canvas = document.getElementById('bg-canvas');
+      if (!canvas || typeof THREE === 'undefined') return;
+      try {
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.z = 16;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+        const ambient = new THREE.AmbientLight(0xf1f3f4, 1.1);
+        scene.add(ambient);
+
+        const dirLight = new THREE.DirectionalLight(0x9cc6e0, 1.3);
+        dirLight.position.set(6, 10, 12);
+        scene.add(dirLight);
+
+        const geometries = [
+          new THREE.IcosahedronGeometry(1.15, 0),
+          new THREE.OctahedronGeometry(1.05, 0),
+          new THREE.TorusGeometry(0.9, 0.28, 12, 24)
+        ];
+
+        const meshes = [];
+        for (let i = 0; i < 12; i++) {
+          const geo = geometries[i % geometries.length];
+          const isAccent = i % 5 === 0;
+          const mat = new THREE.MeshStandardMaterial({
+            color: isAccent ? 0xe4002b : 0x9cc6e0,
+            roughness: 0.35,
+            metalness: 0.15,
+            transparent: true,
+            opacity: isAccent ? 0.22 : 0.32,
+            wireframe: i % 3 === 0
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(
+            (Math.random() - 0.5) * 22,
+            (Math.random() - 0.5) * 14,
+            (Math.random() - 0.5) * 10 - 2
+          );
+          mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+          mesh.userData = {
+            rotSpeedX: (Math.random() - 0.5) * 0.012,
+            rotSpeedY: (Math.random() - 0.5) * 0.015,
+            floatOffset: Math.random() * Math.PI * 2,
+            floatSpeed: 0.008 + Math.random() * 0.008,
+            baseY: mesh.position.y
+          };
+          scene.add(mesh);
+          meshes.push(mesh);
+        }
+
+        threeState.scene = scene;
+        threeState.camera = camera;
+        threeState.renderer = renderer;
+        threeState.meshes = meshes;
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        let tickCount = 0;
+        function animate() {
+          requestAnimationFrame(animate);
+          tickCount++;
+
+          const targetColor = threeState.urgent ? threeState.urgentLightColor : threeState.baseLightColor;
+          dirLight.color.lerp(new THREE.Color(targetColor), 0.08);
+
+          for (let i = 0; i < meshes.length; i++) {
+            const m = meshes[i];
+            m.rotation.x += m.userData.rotSpeedX;
+            m.rotation.y += m.userData.rotSpeedY;
+            m.position.y = m.userData.baseY + Math.sin(tickCount * m.userData.floatSpeed + m.userData.floatOffset) * 0.7;
+          }
+
+          renderer.render(scene, camera);
+        }
+        animate();
+      } catch (e) {
+        // Fallback silently if WebGL is unavailable
+      }
+    }
+
+    // =========================================================
+    // 3. MASSIVE BIZARRE & FUNNY SCENE LIBRARY (300+ Unique Scenes + AI)
+    // =========================================================
+    const baseScenes = [
+      {
+        title: 'حوت يقرأ جريدة في محطة حافلات',
+        prompt: 'A funny surreal colorful cartoon illustration of a giant blue whale calmly sitting on a city bus stop bench reading an open newspaper while a small red bus stop sign stands next to it, bright daylight, clean family friendly art style, no text',
+        truth: ['حوت أزرق ضخم جالس بهدوء فوق مقعد محطة حافلات داخل المدينة', 'يمسك جريدة ورقية مفتوحة ويقرأ الأخبار بتركيز واضح', 'بجانبه عمود لافتة المحطة باللون الأحمر وفي الخلفية رصيف نهاري مشرق'],
+        lie: ['سمكة قرش تسبح في شارع غارق بالأمطار الغزيرة وسط عاصفة رعدية', 'توجد سيارة أجرة صفراء تحاول الهروب من المكان بسرعة', 'المشهد ليلي والسماء سوداء مليئة بالبرق والمصابيح المطفأة']
+      },
+      {
+        title: 'قطة رائدة فضاء تشرب شاي على القمر',
+        prompt: 'A hilarious clean cartoon illustration of an orange cat wearing a white astronaut suit and glass helmet sitting on the grey moon surface sipping from a steaming red teacup on a saucer, starry dark space background, bright vibrant style, no text',
+        truth: ['قطة برتقالية ترتدي بدلة وخوذة رائد فضاء فوق سطح القمر الرمادي', 'بجانبها كوب شاي أحمر موضوع على صحن أبيض ويخرج منه بخار واضح', 'الخلفية فضاء داكن مليء بالنجوم البيضاء الصغيرة المتناثرة'],
+        lie: ['كلب أبيض يقود صاروخا نحو كوكب المريخ الأحمر وسط لهب ضخم', 'يوجد علم دولة مرسوم بوضوح على يسار الصورة أمام مركبة فضائية', 'المشهد داخل مختبر أرضي مغلق مليء بالشاشات الخضراء والأسلاك']
+      },
+      {
+        title: 'ديناصور يبيع مثلجات في حديقة عامة',
+        prompt: 'A playful bizarre cartoon illustration of a friendly green T-Rex dinosaur wearing a tiny apron standing behind a colorful ice cream cart with a red striped roof in a sunny green park, holding two ice cream cones, crisp family friendly style, no text',
+        truth: ['ديناصور أخضر كبير يقف خلف عربة مثلجات بسقف أحمر مخطط داخل حديقة مشمسة', 'يحمل مثلجات ملونة بيده مع مئزر صغير يضيف منظرا مضحكا', 'تظهر أشجار الحديقة والأرض الخضراء تحت إضاءة نهارية صافية'],
+        lie: ['فيل رمادي يركب دراجة هوائية في وسط الصحراء القاحلة', 'المشهد في فصل الشتاء والأرض مغطاة بالثلوج الكثيفة بالكامل', 'يوجد طفلان يتشاجران أمام متجر ألعاب خشبي قديم في سوق مغلق']
+      },
+      {
+        title: 'بطة تقود غواصة داخل حوض سباحة',
+        prompt: 'A funny surreal colorful cartoon illustration of a yellow rubber-style duck wearing a captain hat steering a small yellow submarine underwater inside a bright blue tiled swimming pool, bubbles rising around the periscope, no text',
+        truth: ['غواصة صفراء صغيرة تسبح تحت الماء داخل حوض سباحة أزرق', 'من النافذة الدائرية تظهر بطة صفراء تقودها بثقة وهي ترتدي قبعة قبطان', 'تظهر فقاعات هواء صاعدة حول المنظار العلوي للغواصة'],
+        lie: ['قارب شراعي أبيض يبحر وسط أمواج محيط عالية ليلا', 'يوجد حوت ضخم يقفز فوق الغواصة في منتصف الصورة', 'الشخصية داخل الغواصة روبوت معدني رمادي بعيون خضراء مضيئة']
+      },
+      {
+        title: 'فلامنغو يتزلج على الجليد بوشاح أحمر',
+        prompt: 'A hilarious clean cartoon illustration of a tall pink flamingo gracefully ice skating on a frozen white rink while wearing a bright red scarf flowing behind its long neck and blue ice skates, cheerful bright winter daylight, no text',
+        truth: ['طائر فلامنغو وردي طويل يتزلج برشاقة فوق حلبة جليد بيضاء', 'يلف حول رقبته الطويلة وشاحا أحمر يطير في الهواء خلفه', 'يرتدي زلاجات زرقاء واضحة تحت قدميه في إضاءة نهارية باردة'],
+        lie: ['بطريق أسود يشرب القهوة الساخنة فوق قمة بركان مشتعل', 'السماء برتقالية وقت الغروب وفيها طائرات ورقية ملونة', 'يقف الطائر فوق لوح تزلج خشبي على رمال شاطئ استوائي']
+      },
+      {
+        title: 'بطريق يرتدي نظارة شمسية ويقود سكوتر',
+        prompt: 'A funny bizarre colorful cartoon illustration of a chubby black and white penguin wearing oversized red sunglasses riding a bright red kick scooter along a clean light blue boardwalk, playful sunny atmosphere, no text',
+        truth: ['بطريق أسود وأبيض يركب سكوتر أحمر بعجلتين سوداوين', 'يرتدي نظارة شمسية حمراء عريضة تغطي عينيه بالكامل', 'يتحرك على ممر فاتح اللون بأجواء مشمسة وألوان هادئة نظيفة'],
+        lie: ['دب قطبي ضخم يقود شاحنة نقل بضائع داخل غابة كثيفة', 'يحمل البطريق مظلة مطر خضراء كبيرة في يده اليسرى', 'الأرضية مغطاة بأوراق شجر خريفية صفراء وسط ضباب كثيف']
+      }
+    ];
+
+    const bizarreSubjects = [
+      { ar: 'زرافة', en: 'giraffe', real: 'زرافة برقبة طويلة ونقوش واضحة', fake: 'سحلية عملاقة بحراشف خضراء' },
+      { ar: 'أخطبوط', en: 'octopus', real: 'أخطبوط بأذرع متعددة متشابكة', fake: 'قنديل بحر شفاف بلا أذرع' },
+      { ar: 'كنغر', en: 'kangaroo', real: 'كنغر يقف على أرجله الخلفية القوية', fake: 'أرنب صغير بأذنين طويلتين' },
+      { ar: 'طاووس', en: 'peacock', real: 'طاووس بذيل ملون مفتوح كالمروحة', fake: 'غراب أسود يقف على سلك كهرباء' },
+      { ar: 'تمساح', en: 'crocodile', real: 'تمساح أخضر بابتسامة عريضة غريبة', fake: 'سلحفاة بحرية صغيرة تسبح ببطء' },
+      { ar: 'بومة', en: 'owl', real: 'بومة بعيون مستديرة واسعة تراقب المشهد', fake: 'خفاش معلق رأسا على عقب' },
+      { ar: 'باندا', en: 'panda', real: 'باندا أبيض وأسود بملامح هادئة', fake: 'دب بني يجمع العسل من شجرة' },
+      { ar: 'جمل', en: 'camel', real: 'جمل بسنام واضح في موقف غير متوقع', fake: 'حصان أبيض يركض في حقل زهور' },
+      { ar: 'قنفذ', en: 'hedgehog', real: 'قنفذ صغير بأشواك مرتبة ومضحكة', fake: 'فأر رمادي يختبئ خلف صندوق' },
+      { ar: 'لاما', en: 'llama', real: 'لاما بيضاء بتعبير وجه متفاجئ', fake: 'خروف صوفي داخل حظيرة خشبية' },
+      { ar: 'سلطعون', en: 'crab', real: 'سلطعون أحمر يرفع مخالبه للأعلى', fake: 'نجمة بحرية ملقاة على الرمل' },
+      { ar: 'نعامة', en: 'ostrich', real: 'نعامة طويلة الساقين في وضعية مرحة', fake: 'دجاجة بيضاء تنقر الحبوب على الأرض' },
+      { ar: 'كوالا', en: 'koala', real: 'كوالا رمادي بآذان دائرية كبيرة', fake: 'سنجاب أحمر يحمل جوزة هند' },
+      { ar: 'ثعلب', en: 'fox', real: 'ثعلب برتقالي بذيل كثيف منتفخ', fake: 'ذئب رمادي يعوي تحت القمر' },
+      { ar: 'فرس نهر', en: 'hippo', real: 'فرس نهر ضخم بحجم مبالغ فيه للمكان', fake: 'خنزير بري يغطس في الطين' }
+    ];
+
+    const bizarreActions = [
+      { ar: 'يعزف على كمان في مترو مزدحم', en: 'playing a violin inside a crowded subway train', real: 'يعزف على كمان داخل عربة مترو مزدحمة', fake: 'ينام على كرسي انتظار في مطار فارغ' },
+      { ar: 'يصلح ساعة عملاقة فوق برج', en: 'repairing a giant clock tower gears', real: 'يعمل على إصلاح تروس ساعة برج ضخمة', fake: 'يطلي جدار منزل صغير بفرشاة عريضة' },
+      { ar: 'يدير مقهى للكتب فوق غيمة', en: 'running a cozy book cafe on a fluffy cloud', real: 'يدير مقهى كتب وسط غيوم بيضاء ناعمة', fake: 'يبيع تذاكر سينما أمام شباك خشبي' },
+      { ar: 'يقود حافلة مدرسية صفراء', en: 'driving a bright yellow school bus', real: 'يجلس خلف مقود حافلة مدرسية صفراء', fake: 'يركب قطارا سريعا فوق جسر حديدي' },
+      { ar: 'يطبخ بيتزا في فرن حجري', en: 'baking giant pizzas in a stone oven', real: 'يجهز فطائر بيتزا أمام فرن حجري ساخن', fake: 'يغسل الصحون في حوض مطبخ معدني' },
+      { ar: 'يلعب الشطرنج مع روبوت', en: 'playing chess against a friendly robot', real: 'يتنافس في لعبة شطرنج أمام طاولة خشبية', fake: 'يرمي كرة سلة نحو شبكة عالية' },
+      { ar: 'يرسم لوحة في متحف فني', en: 'painting a canvas inside a bright art museum', real: 'يرسم على لوحة قماشية داخل قاعة عرض', fake: 'يلتقط صورا فوتوغرافية بكاميرا قديمة' },
+      { ar: 'ينظم أوركسترا على قارب', en: 'conducting an orchestra on a floating boat', real: 'يقود فرقة موسيقية فوق قارب عائم', fake: 'يعزف على طبلة في ساحة مدرسة' },
+      { ar: 'يفتح مظلة عملاقة وسط صحراء', en: 'opening a giant colorful umbrella in a desert', real: 'يقف تحت مظلة ملونة وسط كثبان رملية', fake: 'يتزلج على ألواح خشبية فوق ثلوج كثيفة' },
+      { ar: 'يقف في طابور مخبز صباحي', en: 'waiting in line at a sunny bakery counter', real: 'يقف أمام واجهة مخبز مليء بالمخبوزات', fake: 'يتسوق في متجر إلكترونيات مظلم' },
+      { ar: 'يطير بطائرة ورقية فوق مدينة', en: 'flying a kite over a miniature toy city', real: 'يمسك خيط طائرة ورقية فوق مدينة صغيرة', fake: 'يغوص في كهف مرجاني عميق' },
+      { ar: 'يقرأ قصة لدمى في مكتبة', en: 'reading a storybook to plush toys in a library', real: 'يقلب كتابا مفتوحا أمام رفوف مكتبة', fake: 'يكتب رسالة على لوحة مفاتيح قديمة' },
+      { ar: 'يقفز بالحبل فوق جسر معلق', en: 'jump roping across a colorful suspension bridge', real: 'يقفز فوق حبل في مساحة مفتوحة واسعة', fake: 'يتسلق صخرة عالية في واد ضيق' },
+      { ar: 'يقدم نشرة جوية أمام خريطة', en: 'presenting a weather forecast in front of a map', real: 'يشير نحو لوحة عرض أمام إضاءة استوديو', fake: 'يصلح إطار دراجة هوائية في ورشة' },
+      { ar: 'يبيع بالونات ملونة في ساحة', en: 'selling floating balloons in a town square', real: 'يحمل مجموعة بالونات طائرة في ساحة مشمسة', fake: 'يحصد ثمارا من شجرة استوائية عالية' }
+    ];
+
+    const bizarreTwists = [
+      { ar: 'وهو يرتدي ربطة عنق حمراء', en: 'wearing a bright red necktie', real: 'تظهر عليه ربطة عنق حمراء لافتة', fake: 'يرتدي معطفا شتويا ثقيلا مغلقا بالكامل' },
+      { ar: 'مع نظارات قراءة دائرية', en: 'wearing round reading glasses', real: 'توجد نظارات دائرية واضحة على وجهه', fake: 'يضع سماعات رأس رياضية كبيرة' },
+      { ar: 'بجانب فنجان قهوة عملاق', en: 'next to a giant steaming coffee mug', real: 'يظهر كوب ضخم بجانبه في المشهد', fake: 'تحيط به صناديق كرتونية مغلقة' },
+      { ar: 'تحت إضاءة غروب وردية', en: 'under a pastel pink sunset sky', real: 'السماء تحمل ألوانا غروبية هادئة', fake: 'المشهد تحت سماء سوداء ممطرة' },
+      { ar: 'وسط فقاعات صابون طائرة', en: 'surrounded by floating soap bubbles', real: 'تنتشر فقاعات لامعة حول الشخصية', fake: 'تتساقط أوراق شجر جافة بكثافة' }
+    ];
+
+    // طبقة رابعة (أماكن وأجواء) لرفع التراكيب الممكنة إلى أكثر من 1000 مشهد
+    const bizarrePlaces = [
+      { ar: 'في وسط مطار مزدحم', en: 'inside a busy airport terminal', real: 'المشهد يقع داخل صالة مطار مزدحمة', fake: 'المكان غرفة نوم صغيرة مغلقة' },
+      { ar: 'فوق سطح ناطحة سحاب', en: 'on top of a glass skyscraper rooftop', real: 'يظهر المشهد فوق سطح مبنى مرتفع', fake: 'المكان نفق تحت الأرض مظلم' },
+      { ar: 'داخل مكتبة جامعية قديمة', en: 'inside an old wooden library', real: 'تظهر رفوف كتب خشبية في الخلفية', fake: 'المكان ملعب كرة قدم مكشوف' },
+      { ar: 'على شاطئ مرجاني مشرق', en: 'on a bright coral beach', real: 'تظهر رمال فاتحة ومياه زرقاء', fake: 'المكان صحراء جليدية بلا ماء' },
+      { ar: 'في سوق شعبي صباحي', en: 'at a sunny morning market', real: 'تبدو الأجواء كسوق نهاري حيوي', fake: 'المكان محطة فضاء مهجورة' }
+    ];
+
+    // طبقة خامسة (أساليب رسم وإضاءة) لمنع التداخل والتشابه حتى 5000 مشهد فريد
+    const bizarreStyles = [
+      { ar: 'بأسلوب كرتوني نظيف', en: 'clean vibrant cartoon illustration', real: 'الأسلوب كرتوني مشرق وواضح', fake: 'الصورة لقطة أبيض وأسود قديمة' },
+      { ar: 'بإضاءة غروب سينمائية', en: 'warm sunset editorial artwork', real: 'الإضاءة غروبية دافئة ومتوازنة', fake: 'المشهد تحت ضوء مصباح جيب خافت' },
+      { ar: 'بأسلوب قصص مصورة حديث', en: 'modern graphic novel cel-shaded art', real: 'الخطوط محددة بأسلوب قصص مصورة', fake: 'الرسم مخطط هندسي بالرصاص فقط' },
+      { ar: 'بألوان باستيل مائية', en: 'soft pastel watercolor illustration', real: 'الدرجات اللونية ناعمة ومتدرجة', fake: 'الألوان نيون صاخبة بلا تفاصيل' }
+    ];
+
+    const MAX_UNIQUE_SCENES = 5000;
+
+    const builtInScenes = (function buildUniqueScenes() {
+      const scenes = baseScenes.map((s) => ({ ...s }));
+      const seenKeys = new Set(scenes.map((s) => s.title));
+
+      const totalCombos =
+        bizarreSubjects.length *
+        bizarreActions.length *
+        bizarrePlaces.length *
+        bizarreTwists.length *
+        bizarreStyles.length;
+      const targetCount = Math.min(MAX_UNIQUE_SCENES, totalCombos);
+
+      for (let sIdx = 0; sIdx < bizarreSubjects.length && scenes.length < targetCount; sIdx++) {
+        const subj = bizarreSubjects[sIdx];
+        for (let aIdx = 0; aIdx < bizarreActions.length && scenes.length < targetCount; aIdx++) {
+          const act = bizarreActions[aIdx];
+          for (let pIdx = 0; pIdx < bizarrePlaces.length && scenes.length < targetCount; pIdx++) {
+            const place = bizarrePlaces[pIdx];
+            for (let tIdx = 0; tIdx < bizarreTwists.length && scenes.length < targetCount; tIdx++) {
+              const twist = bizarreTwists[tIdx];
+              for (let stIdx = 0; stIdx < bizarreStyles.length && scenes.length < targetCount; stIdx++) {
+                const style = bizarreStyles[stIdx];
+                const title = `${subj.ar} ${act.ar} ${place.ar} ${twist.ar} ${style.ar}`;
+                if (seenKeys.has(title)) continue;
+                seenKeys.add(title);
+
+                scenes.push({
+                  title,
+                  prompt: `A funny surreal ${style.en} of a ${subj.en} ${act.en} ${place.en} while ${twist.en}, crisp family friendly art style, no text`,
+                  truth: [
+                    `${subj.real} في موقف عبثي واضح`,
+                    `${place.real} حيث ${act.real}`,
+                    `${twist.real} ضمن تفاصيل الصورة (${style.real})`
+                  ],
+                  lie: [
+                    `المشهد يظهر ${subj.fake} فقط بدون أي تناقض`,
+                    `${place.fake} والشخصية ${act.fake}`,
+                    `التفاصيل تؤكد أن ${twist.fake}`
+                  ]
+                });
+              }
+            }
+          }
+        }
+      }
+      return scenes;
+    })();
+
+    // =========================================================
+    // 4. GAME STATE & AUTO-SAVE (LOCALSTORAGE)
+    // =========================================================
+    const STORAGE_KEY = 'sadeq_kazzab_save_v1';
+
+    let state = {
+      phase: 'welcome', // welcome | setup | pass | card | host | voting | reveal
+      round: 1,
+      mainDuration: 60,
+      prepDuration: 15,
+      jokerEnabled: true,
+      players: [], // { id, name, team: 1|2, order: number, score: number, status: 'active'|'suspended'|'kicked', suspendRound: number }
+      turnIndex: 0,
+      teamScores: { 1: 0, 2: 0 },
+      jokerUsed: { 1: false, 2: false },
+      activeDoublePoints: false,
+      currentCard: null, // { title, svg, imageUrl, truth:[], lie:[], source:'مكتبة'|'ذكاء اصطناعي' }
+      currentChoice: null, // 'truth' | 'lie' | null
+      votes: {}, // { playerId: 'truth' | 'lie' }
+      bulletin: [], // array of round log objects
+      passTarget: 'player', // 'player' | 'host'
+      lastReveal: null,
+      usedSceneIndices: []
+    };
+
+    let timerInterval = null;
+    let prepInterval = null;
+    let currentTimerLeft = 60;
+    let isTimerRunning = false;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage quota errors
+      }
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.players) || parsed.players.length < 4) return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearSavedState() {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    // =========================================================
+    // 5. UI HELPERS (Toast, Modal, Screen Switcher)
+    // =========================================================
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast-item ${type}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      if (typeof gsap !== 'undefined') {
+        gsap.fromTo(el, { y: -16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.25 });
+      }
+      setTimeout(() => {
+        if (typeof gsap !== 'undefined') {
+          gsap.to(el, { opacity: 0, y: -10, duration: 0.25, onComplete: () => el.remove() });
+        } else {
+          el.remove();
+        }
+      }, 2800);
+    }
+
+    let confirmCallback = null;
+    function showConfirm(title, message, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      confirmCallback = onOk;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      refreshIcons();
+    }
+
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      document.getElementById('confirm-modal').classList.remove('flex');
+      confirmCallback = null;
+    });
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      document.getElementById('confirm-modal').classList.remove('flex');
+      if (typeof confirmCallback === 'function') confirmCallback();
+      confirmCallback = null;
+    });
+
+    function refreshIcons() {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    }
+
+    function switchScreen(screenName) {
+      state.phase = screenName;
+      document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+      const target = document.getElementById(`screen-${screenName}`);
+      if (target) {
+        target.classList.add('active');
+        if (typeof gsap !== 'undefined') {
+          gsap.fromTo(target, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' });
+        }
+      }
+
+      // Show/Hide header actions (Host lock during card view & pass screen)
+      const isHostUnlocked = (screenName === 'host' || screenName === 'voting' || screenName === 'reveal');
+      document.getElementById('btn-open-bulletin').classList.toggle('hidden', !isHostUnlocked);
+      document.getElementById('btn-open-players').classList.toggle('hidden', !isHostUnlocked);
+
+      if (screenName !== 'host') {
+        threeState.urgent = false;
+      }
+      refreshIcons();
+      saveState();
+    }
+
+    // =========================================================
+    // 6. SETUP LOGIC
+    // =========================================================
+    let setupPlayers = [];
+
+    function initSetupPlayers(count = 6) {
+      const defaults = ['أحمد', 'سارة', 'عمر', 'ليان', 'خالد', 'نور', 'يوسف', 'رنا', 'فيصل', 'مايا', 'زيد', 'هند', 'طارق', 'دانا', 'كريم', 'جود'];
+      setupPlayers = [];
+      for (let i = 0; i < count; i++) {
+        setupPlayers.push({
+          id: 'p_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          name: defaults[i] || `لاعب ${i + 1}`,
+          team: i % 2 === 0 ? 1 : 2,
+          order: i + 1,
+          score: 0,
+          status: 'active',
+          suspendRound: 0
+        });
+      }
+      renderSetupPlayers();
+    }
+
+    function renderSetupPlayers() {
+      const list = document.getElementById('setup-players-list');
+      list.innerHTML = '';
+      let t1 = 0, t2 = 0;
+      setupPlayers.forEach((p, idx) => {
+        if (p.team === 1) t1++; else t2++;
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-3 border flex items-center gap-2 ${p.team === 1 ? 'bg-glacier/20 border-glacier' : 'bg-racing/5 border-racing/40'}`;
+        card.innerHTML = `
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white border border-glacier font-black text-xs text-charcoal">${p.order}</div>
+          <input type="text" data-idx="${idx}" value="${p.name}" placeholder="اسم اللاعب" class="setup-name-input flex-1 min-w-0 rounded-xl bg-white/85 px-3 py-2 text-sm font-bold text-charcoal border border-transparent focus:border-charcoal outline-none" />
+          <button type="button" data-idx="${idx}" class="setup-team-toggle shrink-0 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${p.team === 1 ? 'bg-glacier text-charcoal' : 'bg-racing text-white'}">${p.team === 1 ? 'فريق 1' : 'فريق 2'}</button>
+        `;
+        list.appendChild(card);
+      });
+
+      document.getElementById('setup-player-count').textContent = setupPlayers.length;
+      document.getElementById('team1-count-label').textContent = `${t1} لاعبين`;
+      document.getElementById('team2-count-label').textContent = `${t2} لاعبين`;
+
+      list.querySelectorAll('.setup-name-input').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          setupPlayers[Number(e.target.dataset.idx)].name = e.target.value;
+        });
+      });
+
+      list.querySelectorAll('.setup-team-toggle').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          sfx.click();
+          const i = Number(e.currentTarget.dataset.idx);
+          setupPlayers[i].team = setupPlayers[i].team === 1 ? 2 : 1;
+          renderSetupPlayers();
+        });
+      });
+    }
+
+    function randomizeTeams() {
+      sfx.click();
+      const indices = setupPlayers.map((_, i) => i).sort(() => Math.random() - 0.5);
+      indices.forEach((idx, pos) => {
+        setupPlayers[idx].team = pos % 2 === 0 ? 1 : 2;
+      });
+      renderSetupPlayers();
+      showToast('تم توزيع اللاعبين على الفريقين عشوائيا', 'success');
+    }
+
+    function randomizeOrder() {
+      sfx.click();
+      setupPlayers.sort(() => Math.random() - 0.5);
+      setupPlayers.forEach((p, idx) => { p.order = idx + 1; });
+      renderSetupPlayers();
+      showToast('تم ترتيب الأدوار عشوائيا', 'success');
+    }
+
+    // =========================================================
+    // 7. ACTIVE PLAYER & CARD SELECTION
+    // =========================================================
+    function getActivePlayers() {
+      return state.players.filter((p) => p.status === 'active');
+    }
+
+    function getCurrentPlayer() {
+      const actives = getActivePlayers();
+      if (actives.length === 0) return null;
+      return actives[state.turnIndex % actives.length];
+    }
+
+    function pickRandomBuiltInCard() {
+      if (state.usedSceneIndices.length >= builtInScenes.length) {
+        state.usedSceneIndices = [];
+      }
+      const available = builtInScenes
+        .map((s, idx) => ({ s, idx }))
+        .filter((item) => !state.usedSceneIndices.includes(item.idx));
+      const choice = available[Math.floor(Math.random() * available.length)];
+      state.usedSceneIndices.push(choice.idx);
+      return {
+        title: choice.s.title,
+        prompt: choice.s.prompt,
+        imageUrl: null,
+        loadingImage: true,
+        truth: [...choice.s.truth],
+        lie: [...choice.s.lie],
+        source: 'مكتبة سريعة'
+      };
+    }
+
+    // Generate image from prompt for built-in scenes (ensures AI-level artwork even without pressing AI button)
+    async function hydrateCardImage(card) {
+      if (!card || !card.prompt || card.imageUrl) return;
+      try {
+        const apiKey = '';
+        const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: card.prompt }] }],
+            generationConfig: { responseModalities: ['IMAGE'] }
+          })
+        });
+        const imgJson = await imgRes.json();
+        const part = imgJson?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+        if (part && state.currentCard && state.currentCard.title === card.title) {
+          state.currentCard.imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+          state.currentCard.loadingImage = false;
+          renderCurrentCard();
+          saveState();
+        }
+      } catch (e) {
+        if (state.currentCard && state.currentCard.title === card.title) {
+          state.currentCard.loadingImage = false;
+          renderCurrentCard();
+        }
+      }
+    }
+
+    // AI Image + Structured Scene Description Generation via Gemini API
+    async function generateAICard() {
+      const btnText = document.getElementById('btn-ai-text');
+      const btn = document.getElementById('btn-ai-generate');
+      btn.disabled = true;
+      btnText.textContent = 'جاري توليد الصورة والشرح...';
+
+      const visualBox = document.getElementById('card-visual-container');
+      visualBox.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري رسم مشهد غريب وكتابة نقاط الصادق والكذاب...</span></div>`;
+
+      try {
+        const apiKey = '';
+
+        // Step 1: Generate structured scene title, English image prompt, exact 3 truthPoints and 3 liePoints in Arabic
+        const metaPrompt = 'Invent one hilarious, bizarre, surreal, family-friendly cartoon scene (an unexpected animal or object doing a normal everyday human activity in bright clean colors). Return JSON only with: title (short Arabic title without tashkeel or emoji), imagePrompt (detailed English prompt for image generation, no text in image), truthPoints (array of exactly 3 short specific Arabic sentences describing what is actually in this exact scene), liePoints (array of exactly 3 short convincing deceptive Arabic sentences that twist this exact scene into a false story).';
+
+        const metaRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: metaPrompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  title: { type: 'STRING' },
+                  imagePrompt: { type: 'STRING' },
+                  truthPoints: { type: 'ARRAY', items: { type: 'STRING' } },
+                  liePoints: { type: 'ARRAY', items: { type: 'STRING' } }
+                },
+                required: ['title', 'imagePrompt', 'truthPoints', 'liePoints']
+              }
+            }
+          })
+        });
+
+        const metaJson = await metaRes.json();
+        const rawText = metaJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) throw new Error('no_meta');
+        const sceneData = JSON.parse(rawText);
+
+        // Step 2: Generate the exact matching image using the generated imagePrompt
+        const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: sceneData.imagePrompt }] }],
+            generationConfig: { responseModalities: ['IMAGE'] }
+          })
+        });
+        const imgJson = await imgRes.json();
+        const part = imgJson?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+        if (!part) throw new Error('no_image');
+
+        const imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+
+        state.currentCard = {
+          title: sceneData.title,
+          prompt: sceneData.imagePrompt,
+          imageUrl,
+          loadingImage: false,
+          truth: sceneData.truthPoints.slice(0, 3),
+          lie: sceneData.liePoints.slice(0, 3),
+          source: 'ذكاء اصطناعي'
+        };
+
+        renderCurrentCard();
+        showToast('تم توليد الصورة مع شرح الصادق والكذاب بنجاح', 'success');
+      } catch (e) {
+        state.currentCard = pickRandomBuiltInCard();
+        renderCurrentCard();
+        hydrateCardImage(state.currentCard);
+        showToast('تعذر الاتصال بالمولد تم سحب مشهد جديد من المكتبة', 'info');
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = 'توليد صورة جديدة بالذكاء الاصطناعي';
+        saveState();
+      }
+    }
+
+    function renderCurrentCard() {
+      const c = state.currentCard;
+      if (!c) return;
+      document.getElementById('card-scene-title').textContent = c.title;
+      document.getElementById('card-source-badge').textContent = c.source;
+      const box = document.getElementById('card-visual-container');
+      if (c.imageUrl) {
+        box.innerHTML = `<img src="${c.imageUrl}" alt="${c.title}" class="w-full h-full object-cover" />`;
+      } else if (c.loadingImage) {
+        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري تجهيز الصورة عالية الجودة للمشهد...</span></div>`;
+      } else {
+        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-6 text-center"><i data-lucide="image" class="h-10 w-10 text-glacierDark"></i><span class="text-sm font-extrabold text-charcoal">${c.title}</span><span class="text-xs font-bold text-charcoal/60">اضغط على زر التوليد لإعادة المحاولة</span></div>`;
+        refreshIcons();
+      }
+
+      const tList = document.getElementById('truth-points-list');
+      tList.innerHTML = c.truth.map((pt) => `<li class="flex items-start gap-2"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-truth"></span><span>${pt}</span></li>`).join('');
+
+      const lList = document.getElementById('lie-points-list');
+      lList.innerHTML = c.lie.map((pt) => `<li class="flex items-start gap-2"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-racing"></span><span>${pt}</span></li>`).join('');
+    }
+
+    function openPassScreen(target) {
+      state.passTarget = target;
+      const player = getCurrentPlayer();
+      const titleEl = document.getElementById('pass-title');
+      const badgeEl = document.getElementById('pass-team-badge');
+      const btnText = document.getElementById('pass-btn-text');
+
+      if (target === 'player' && player) {
+        titleEl.textContent = `اعط الجهاز للاعب ${player.name}`;
+        badgeEl.textContent = player.team === 1 ? 'الفريق الأول' : 'الفريق الثاني';
+        badgeEl.className = `inline-block rounded-full px-4 py-1.5 text-sm font-extrabold mb-6 ${player.team === 1 ? 'bg-glacier text-charcoal' : 'bg-racing text-white'}`;
+        btnText.textContent = 'انا جاهز لكشف الكرت';
+      } else {
+        titleEl.textContent = 'اعط الجهاز للهوست';
+        badgeEl.textContent = 'لوحة التحكم';
+        badgeEl.className = 'inline-block rounded-full px-4 py-1.5 text-sm font-extrabold mb-6 bg-charcoal text-white';
+        btnText.textContent = 'دخول الهوست';
+      }
+      switchScreen('pass');
+    }
+
+    function startPrepTimer() {
+      stopPrepTimer();
+      let left = state.prepDuration;
+      const el = document.getElementById('card-prep-timer');
+      el.textContent = left;
+      prepInterval = setInterval(() => {
+        left--;
+        el.textContent = Math.max(0, left);
+        if (left <= 5 && left > 0) sfx.tick();
+        if (left <= 0) {
+          stopPrepTimer();
+          showToast('انتهى وقت التحضير', 'info');
+        }
+      }, 1000);
+    }
+
+    function stopPrepTimer() {
+      if (prepInterval) {
+        clearInterval(prepInterval);
+        prepInterval = null;
+      }
+    }
+
+    function enterCardScreen() {
+      state.currentCard = pickRandomBuiltInCard();
+      state.currentChoice = null;
+      state.activeDoublePoints = false;
+      renderCurrentCard();
+      hydrateCardImage(state.currentCard);
+
+      const flipCard = document.getElementById('the-flip-card');
+      flipCard.classList.remove('is-flipped');
+      document.getElementById('card-choices-panel').classList.add('hidden');
+      document.getElementById('choice-truth-box').classList.remove('hidden');
+      document.getElementById('choice-lie-box').classList.remove('hidden');
+      document.getElementById('btn-pick-truth').classList.remove('hidden');
+      document.getElementById('btn-pick-lie').classList.remove('hidden');
+      document.getElementById('done-viewing-area').classList.add('hidden');
+
+      const player = getCurrentPlayer();
+      const jokerArea = document.getElementById('player-joker-area');
+      if (state.jokerEnabled && player && !state.jokerUsed[player.team]) {
+        jokerArea.classList.remove('hidden');
+      } else {
+        jokerArea.classList.add('hidden');
+      }
+
+      document.getElementById('card-prep-timer').textContent = state.prepDuration;
+      switchScreen('card');
+    }
+
+    // =========================================================
+    // 8. HOST PANEL & TIMERS
+    // =========================================================
+    function renderHostPanel() {
+      const player = getCurrentPlayer();
+      document.getElementById('host-team1-score').textContent = state.teamScores[1];
+      document.getElementById('host-team2-score').textContent = state.teamScores[2];
+      document.getElementById('host-round-number').textContent = state.round;
+
+      if (player) {
+        document.getElementById('host-turn-player').textContent = player.name;
+        const badge = document.getElementById('host-turn-team-badge');
+        badge.textContent = player.team === 1 ? 'الفريق الأول' : 'الفريق الثاني';
+        badge.className = `inline-block rounded-full px-4 py-1 text-xs font-extrabold mb-3 ${player.team === 1 ? 'bg-glacier text-charcoal' : 'bg-racing text-white'}`;
+        document.getElementById('host-turn-target').textContent = `يشرح الكرت للفريق ${player.team === 1 ? 'الثاني' : 'الأول'}`;
+      }
+
+      document.getElementById('host-joker-status').classList.toggle('hidden', !state.activeDoublePoints);
+
+      // Ribbon
+      const ribbon = document.getElementById('host-turn-ribbon');
+      ribbon.innerHTML = '';
+      state.players.forEach((p) => {
+        const isCurrent = player && p.id === player.id;
+        const chip = document.createElement('div');
+        chip.className = `shrink-0 rounded-2xl px-3.5 py-2 text-xs font-extrabold border flex items-center gap-2 ${
+          p.status !== 'active'
+            ? 'bg-charcoal/10 text-charcoal/40 border-transparent line-through'
+            : isCurrent
+              ? 'bg-racing text-white border-racing shadow-lg shadow-racing/25'
+              : p.team === 1
+                ? 'bg-glacier/30 text-charcoal border-glacier'
+                : 'bg-racing/10 text-racing border-racing/40'
+        }`;
+        chip.innerHTML = `<span>${p.name}</span><span class="opacity-70">(${p.score})</span>`;
+        ribbon.appendChild(chip);
+      });
+
+      updateTimerUI();
+    }
+
+    function updateTimerUI() {
+      const display = document.getElementById('host-timer-display');
+      const ring = document.getElementById('timer-ring-box');
+      display.textContent = currentTimerLeft;
+      if (currentTimerLeft <= 10 && isTimerRunning) {
+        ring.classList.add('urgent-pulse', 'border-racing');
+        ring.classList.remove('border-glacier');
+        display.classList.add('text-racing');
+        threeState.urgent = true;
+      } else {
+        ring.classList.remove('urgent-pulse', 'border-racing');
+        ring.classList.add('border-glacier');
+        display.classList.remove('text-racing');
+        threeState.urgent = false;
+      }
+    }
+
+    function startMainTimer() {
+      if (isTimerRunning) return;
+      isTimerRunning = true;
+      timerInterval = setInterval(() => {
+        if (currentTimerLeft > 0) {
+          currentTimerLeft--;
+          if (currentTimerLeft <= 10 && currentTimerLeft > 0) sfx.tick();
+          updateTimerUI();
+        } else {
+          pauseMainTimer();
+          sfx.lie();
+          showToast('انتهى وقت الشرح', 'error');
+        }
+      }, 1000);
+    }
+
+    function pauseMainTimer() {
+      isTimerRunning = false;
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      updateTimerUI();
+    }
+
+    function resetMainTimer() {
+      pauseMainTimer();
+      currentTimerLeft = state.mainDuration;
+      updateTimerUI();
+    }
+
+    // =========================================================
+    // 9. VOTING & SCORING LOGIC
+    // =========================================================
+    function enterVotingScreen() {
+      pauseMainTimer();
+      const player = getCurrentPlayer();
+      if (!player) return;
+      if (!state.currentChoice) {
+        showToast('يجب أن يسلم الجهاز للاعب لكشف الكرت أولا', 'error');
+        return;
+      }
+
+      const oppTeam = player.team === 1 ? 2 : 1;
+      const oppPlayers = state.players.filter((p) => p.team === oppTeam && p.status === 'active');
+      state.votes = {};
+
+      document.getElementById('voting-title').textContent = `هل كان ${player.name} صادق أم كذاب`;
+      const list = document.getElementById('voting-players-list');
+      list.innerHTML = '';
+
+      oppPlayers.forEach((op) => {
+        const row = document.createElement('div');
+        row.className = 'rounded-2xl bg-white/80 border border-glacier/60 p-3.5 flex items-center justify-between gap-3';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="h-9 w-9 shrink-0 rounded-xl ${oppTeam === 1 ? 'bg-glacier text-charcoal' : 'bg-racing text-white'} flex items-center justify-center font-black text-sm">${op.name.slice(0, 1)}</div>
+            <span class="font-extrabold text-charcoal truncate">${op.name}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-pid="${op.id}" data-vote="truth" class="vote-btn rounded-xl border-2 border-truth/40 px-4 py-2 text-xs font-extrabold text-charcoal hover:bg-truth/15 transition">صادق</button>
+            <button type="button" data-pid="${op.id}" data-vote="lie" class="vote-btn rounded-xl border-2 border-racing/40 px-4 py-2 text-xs font-extrabold text-charcoal hover:bg-racing/15 transition">كذاب</button>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+
+      list.querySelectorAll('.vote-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          sfx.click();
+          const pid = e.currentTarget.dataset.pid;
+          const v = e.currentTarget.dataset.vote;
+          state.votes[pid] = v;
+
+          const parent = e.currentTarget.parentElement;
+          parent.querySelectorAll('.vote-btn').forEach((b) => {
+            b.classList.remove('bg-truth', 'bg-racing', 'text-white', 'border-truth', 'border-racing');
+          });
+          if (v === 'truth') {
+            e.currentTarget.classList.add('bg-truth', 'text-white', 'border-truth');
+          } else {
+            e.currentTarget.classList.add('bg-racing', 'text-white', 'border-racing');
+          }
+        });
+      });
+
+      switchScreen('voting');
+    }
+
+    function revealTruthAndScore() {
+      const explainer = getCurrentPlayer();
+      if (!explainer) return;
+      const oppTeam = explainer.team === 1 ? 2 : 1;
+      const oppPlayers = state.players.filter((p) => p.team === oppTeam && p.status === 'active');
+
+      const missing = oppPlayers.some((p) => !state.votes[p.id]);
+      if (missing) {
+        showToast('يرجى تصويت جميع لاعبي الفريق المنافس أولا', 'error');
+        return;
+      }
+
+      const actual = state.currentChoice;
+      const multiplier = state.activeDoublePoints ? 2 : 1;
+      let correctCount = 0;
+      let wrongCount = 0;
+      const details = [];
+
+      oppPlayers.forEach((op) => {
+        const isCorrect = state.votes[op.id] === actual;
+        if (isCorrect) {
+          correctCount++;
+          op.score += 1 * multiplier;
+        } else {
+          wrongCount++;
+        }
+        details.push({ name: op.name, vote: state.votes[op.id], correct: isCorrect });
+      });
+
+      let summaryMsg = '';
+      if (correctCount > wrongCount) {
+        state.teamScores[oppTeam] += 1 * multiplier;
+        summaryMsg = `نجح الفريق المنافس بالكشف وأضيف +${1 * multiplier} نقطة للفريق`;
+      } else if (wrongCount > correctCount) {
+        state.teamScores[explainer.team] += 2 * multiplier;
+        explainer.score += 1 * multiplier;
+        summaryMsg = `نجح ${explainer.name} بخداع المنافسين وحصل فريقه على +${2 * multiplier} نقاط`;
+      } else {
+        summaryMsg = 'تعادل التصويت أخذ كل لاعب صوت صح نقطة فردية فقط';
+      }
+
+      // Log into bulletin
+      state.bulletin.unshift({
+        round: state.round,
+        explainerName: explainer.name,
+        explainerTeam: explainer.team,
+        cardTitle: state.currentCard ? state.currentCard.title : 'مشهد',
+        actual,
+        details,
+        summaryMsg,
+        multiplier
+      });
+
+      // UI Reveal
+      const isTruth = actual === 'truth';
+      const box = document.getElementById('reveal-card-container');
+      const iconBox = document.getElementById('reveal-icon-box');
+      const verdict = document.getElementById('reveal-verdict');
+
+      if (isTruth) {
+        sfx.truth();
+        box.style.borderColor = '#10B981';
+        iconBox.className = 'mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-3xl text-white shadow-xl bg-truth';
+        verdict.textContent = 'صادق';
+        verdict.className = 'text-4xl sm:text-5xl font-black mb-2 text-truth';
+      } else {
+        sfx.lie();
+        box.style.borderColor = '#E4002B';
+        iconBox.className = 'mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-3xl text-white shadow-xl bg-racing';
+        verdict.textContent = 'كذاب';
+        verdict.className = 'text-4xl sm:text-5xl font-black mb-2 text-racing';
+      }
+
+      document.getElementById('reveal-summary').textContent = summaryMsg;
+      const imgBox = document.getElementById('reveal-image-box');
+      if (state.currentCard) {
+        imgBox.innerHTML = state.currentCard.imageUrl
+          ? `<img src="${state.currentCard.imageUrl}" class="w-full h-full object-cover" />`
+          : `<div class="w-full h-full flex items-center justify-center p-4 text-sm font-extrabold text-charcoal">${state.currentCard.title}</div>`;
+      }
+
+      const vGrid = document.getElementById('reveal-voters-grid');
+      vGrid.innerHTML = details.map((d) => `
+        <div class="rounded-2xl p-3 border flex items-center justify-between ${d.correct ? 'bg-truth/10 border-truth/40' : 'bg-racing/10 border-racing/30'}">
+          <span class="font-extrabold text-sm text-charcoal">${d.name}</span>
+          <span class="text-xs font-black ${d.correct ? 'text-truth' : 'text-racing'}">${d.correct ? 'إجابة صحيحة' : 'إجابة خاطئة'}</span>
+        </div>
+      `).join('');
+
+      switchScreen('reveal');
+      refreshIcons();
+    }
+
+    function advanceTurn() {
+      // Restore 1-round suspended players automatically when round increments
+      state.round += 1;
+      state.players.forEach((p) => {
+        if (p.status === 'suspended' && state.round > p.suspendRound) {
+          p.status = 'active';
+          showToast(`عاد اللاعب ${p.name} تلقائيا بعد انتهاء الإيقاف`, 'success');
+        }
+      });
+
+      const actives = getActivePlayers();
+      if (actives.length > 0) {
+        state.turnIndex = (state.turnIndex + 1) % actives.length;
+      }
+      state.currentCard = null;
+      state.currentChoice = null;
+      state.activeDoublePoints = false;
+      resetMainTimer();
+      renderHostPanel();
+      switchScreen('host');
+    }
+
+    // =========================================================
+    // 10. BULLETIN & PLAYER MANAGEMENT (Kick / Suspend / Restore)
+    // =========================================================
+    function renderBulletin(filter = 'all') {
+      const list = document.getElementById('bulletin-list');
+      const items = filter === 'all'
+        ? state.bulletin
+        : state.bulletin.filter((b) => String(b.explainerTeam) === String(filter));
+
+      if (items.length === 0) {
+        list.innerHTML = `<div class="rounded-2xl bg-white/70 p-6 text-center text-sm font-bold text-charcoal/50">لا توجد جولات مسجلة بعد</div>`;
+        return;
+      }
+
+      list.innerHTML = items.map((b) => `
+        <div class="rounded-2xl bg-white/85 border border-glacier/60 p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-black text-charcoal/60">جولة ${b.round}</span>
+            <span class="rounded-full px-3 py-0.5 text-xs font-extrabold ${b.actual === 'truth' ? 'bg-truth/15 text-truth' : 'bg-racing/15 text-racing'}">${b.actual === 'truth' ? 'صادق' : 'كذاب'}</span>
+          </div>
+          <p class="font-black text-charcoal text-sm">${b.explainerName} <span class="text-xs font-bold text-charcoal/60">(${b.explainerTeam === 1 ? 'فريق 1' : 'فريق 2'})</span></p>
+          <p class="text-xs font-bold text-charcoal/70 mb-2">${b.cardTitle}</p>
+          <p class="text-xs font-extrabold text-charcoal mb-2">${b.summaryMsg}</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${b.details.map((d) => `<span class="rounded-lg px-2 py-1 text-[11px] font-bold ${d.correct ? 'bg-truth/15 text-truth' : 'bg-racing/10 text-racing'}">${d.name}: ${d.correct ? 'صح' : 'خطأ'}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPlayersManage() {
+      const list = document.getElementById('players-manage-list');
+      list.innerHTML = state.players.map((p) => `
+        <div class="rounded-2xl p-3.5 border ${p.status === 'active' ? 'bg-white/85 border-glacier/60' : 'bg-charcoal/10 border-transparent'} flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-black text-charcoal text-sm ${p.status !== 'active' ? 'line-through opacity-60' : ''}">${p.name}</p>
+              <p class="text-xs font-bold text-charcoal/60">${p.team === 1 ? 'الفريق الأول' : 'الفريق الثاني'} • النقاط الفردية: ${p.score}</p>
+            </div>
+            <span class="rounded-full px-3 py-1 text-[11px] font-extrabold ${p.status === 'active' ? 'bg-truth/15 text-truth' : p.status === 'suspended' ? 'bg-glacier text-charcoal' : 'bg-racing/15 text-racing'}">
+              ${p.status === 'active' ? 'نشط' : p.status === 'suspended' ? 'موقوف جولة' : 'مطرود نهائيا'}
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            ${p.status === 'active' ? `
+              <button data-pid="${p.id}" data-act="suspend" class="manage-btn flex-1 rounded-xl bg-glacier/40 py-2 text-xs font-extrabold text-charcoal hover:bg-glacier/70 transition">طرد جولة</button>
+              <button data-pid="${p.id}" data-act="kick" class="manage-btn flex-1 rounded-xl bg-racing/15 py-2 text-xs font-extrabold text-racing hover:bg-racing hover:text-white transition">طرد نهائي</button>
+            ` : `
+              <button data-pid="${p.id}" data-act="restore" class="manage-btn flex-1 rounded-xl bg-truth text-white py-2 text-xs font-extrabold hover:opacity-90 transition">إرجاع اللاعب بنقاطه</button>
+            `}
+          </div>
+        </div>
+      `).join('');
+
+      list.querySelectorAll('.manage-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const pid = e.currentTarget.dataset.pid;
+          const act = e.currentTarget.dataset.act;
+          const p = state.players.find((x) => x.id === pid);
+          if (!p) return;
+
+          if (act === 'suspend') {
+            p.status = 'suspended';
+            p.suspendRound = state.round;
+            showToast(`تم إيقاف ${p.name} لمدة جولة واحدة`, 'info');
+          } else if (act === 'kick') {
+            p.status = 'kicked';
+            showToast(`تم طرد ${p.name} نهائيا`, 'error');
+          } else if (act === 'restore') {
+            p.status = 'active';
+            showToast(`تم إرجاع ${p.name} مع كامل نقاطه السابقة`, 'success');
+          }
+          renderPlayersManage();
+          renderHostPanel();
+          saveState();
+        });
+      });
+    }
+
+    // =========================================================
+    // 11. EVENT LISTENERS BINDING
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initThreeBG();
+      refreshIcons();
+
+      // Check saved game
+      const saved = loadSavedState();
+      if (saved) {
+        document.getElementById('resume-box').classList.remove('hidden');
+        document.getElementById('resume-meta').textContent = `الجولة ${saved.round} • ${saved.players.length} لاعبين`;
+      }
+
+      document.getElementById('btn-resume-game').addEventListener('click', () => {
+        sfx.click();
+        state = saved;
+        currentTimerLeft = state.mainDuration;
+        renderHostPanel();
+        switchScreen('host');
+        showToast('تم استكمال اللعبة المحفوظة', 'success');
+      });
+
+      document.getElementById('btn-start-setup').addEventListener('click', () => {
+        sfx.click();
+        initSetupPlayers(6);
+        switchScreen('setup');
+      });
+
+      document.getElementById('btn-how-to-play').addEventListener('click', () => {
+        sfx.click();
+        document.getElementById('rules-box').classList.toggle('hidden');
+      });
+
+      document.getElementById('btn-back-welcome').addEventListener('click', () => {
+        sfx.click();
+        switchScreen('welcome');
+      });
+
+      document.getElementById('btn-count-minus').addEventListener('click', () => {
+        if (setupPlayers.length > 4) {
+          sfx.click();
+          setupPlayers.pop();
+          renderSetupPlayers();
+        }
+      });
+
+      document.getElementById('btn-count-plus').addEventListener('click', () => {
+        if (setupPlayers.length < 16) {
+          sfx.click();
+          const i = setupPlayers.length;
+          setupPlayers.push({
+            id: 'p_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            name: `لاعب ${i + 1}`,
+            team: i % 2 === 0 ? 1 : 2,
+            order: i + 1,
+            score: 0,
+            status: 'active',
+            suspendRound: 0
+          });
+          renderSetupPlayers();
+        }
+      });
+
+      document.getElementById('btn-time-minus').addEventListener('click', () => {
+        const el = document.getElementById('setup-main-time');
+        const val = Math.max(30, Number(el.textContent) - 15);
+        el.textContent = val;
+      });
+
+      document.getElementById('btn-time-plus').addEventListener('click', () => {
+        const el = document.getElementById('setup-main-time');
+        const val = Math.min(180, Number(el.textContent) + 15);
+        el.textContent = val;
+      });
+
+      document.getElementById('btn-random-teams').addEventListener('click', randomizeTeams);
+      document.getElementById('btn-random-order').addEventListener('click', randomizeOrder);
+
+      document.getElementById('btn-launch-game').addEventListener('click', () => {
+        const t1 = setupPlayers.filter((p) => p.team === 1).length;
+        const t2 = setupPlayers.filter((p) => p.team === 2).length;
+        if (t1 < 1 || t2 < 1) {
+          showToast('يجب أن يحتوي كل فريق على لاعب واحد على الأقل', 'error');
+          return;
+        }
+        state.players = setupPlayers.map((p, i) => ({
+          ...p,
+          name: (p.name || `لاعب ${i + 1}`).trim(),
+          order: i + 1,
+          score: 0,
+          status: 'active',
+          suspendRound: 0
+        }));
+        state.round = 1;
+        state.turnIndex = 0;
+        state.teamScores = { 1: 0, 2: 0 };
+        state.jokerUsed = { 1: false, 2: false };
+        state.jokerEnabled = document.getElementById('setup-joker-toggle').checked;
+        state.mainDuration = Number(document.getElementById('setup-main-time').textContent) || 60;
+        state.bulletin = [];
+        state.usedSceneIndices = [];
+        currentTimerLeft = state.mainDuration;
+        sfx.truth();
+        renderHostPanel();
+        switchScreen('host');
+      });
+
+      // Sound Toggle
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        const icon = document.getElementById('sound-icon');
+        icon.setAttribute('data-lucide', soundEnabled ? 'volume-2' : 'volume-x');
+        refreshIcons();
+      });
+
+      // Host -> Pass to Player
+      document.getElementById('btn-show-card-to-player').addEventListener('click', () => {
+        sfx.click();
+        openPassScreen('player');
+      });
+
+      // Pass Ready
+      document.getElementById('btn-pass-ready').addEventListener('click', () => {
+        sfx.click();
+        if (state.passTarget === 'player') {
+          enterCardScreen();
+        } else {
+          renderHostPanel();
+          switchScreen('host');
+        }
+      });
+
+      // 3D Card Flip
+      document.getElementById('the-flip-card').addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const card = document.getElementById('the-flip-card');
+        if (!card.classList.contains('is-flipped')) {
+          sfx.flip();
+          card.classList.add('is-flipped');
+          document.getElementById('card-choices-panel').classList.remove('hidden');
+          startPrepTimer();
+        }
+      });
+
+      // AI Generate & Quick Swap
+      document.getElementById('btn-ai-generate').addEventListener('click', (e) => {
+        e.stopPropagation();
+        generateAICard();
+      });
+
+      document.getElementById('btn-swap-local').addEventListener('click', (e) => {
+        e.stopPropagation();
+        sfx.flip();
+        state.currentCard = pickRandomBuiltInCard();
+        renderCurrentCard();
+        hydrateCardImage(state.currentCard);
+      });
+
+      // Pick Truth / Lie (hide the other option immediately)
+      document.getElementById('btn-pick-truth').addEventListener('click', () => {
+        sfx.click();
+        state.currentChoice = 'truth';
+        document.getElementById('choice-lie-box').classList.add('hidden');
+        document.getElementById('btn-pick-truth').classList.add('hidden');
+        document.getElementById('picked-confirm-text').textContent = 'تم حفظ اختيارك كـ صادق سريا';
+        document.getElementById('done-viewing-area').classList.remove('hidden');
+        stopPrepTimer();
+        saveState();
+      });
+
+      document.getElementById('btn-pick-lie').addEventListener('click', () => {
+        sfx.click();
+        state.currentChoice = 'lie';
+        document.getElementById('choice-truth-box').classList.add('hidden');
+        document.getElementById('btn-pick-lie').classList.add('hidden');
+        document.getElementById('picked-confirm-text').textContent = 'تم حفظ اختيارك كـ كذاب سريا';
+        document.getElementById('done-viewing-area').classList.remove('hidden');
+        stopPrepTimer();
+        saveState();
+      });
+
+      // Joker Buttons
+      document.getElementById('btn-joker-swap').addEventListener('click', () => {
+        const player = getCurrentPlayer();
+        if (!player || state.jokerUsed[player.team]) return;
+        state.jokerUsed[player.team] = true;
+        state.currentCard = pickRandomBuiltInCard();
+        renderCurrentCard();
+        hydrateCardImage(state.currentCard);
+        document.getElementById('player-joker-area').classList.add('hidden');
+        showToast('تم استخدام الجوكر لتغيير الصورة', 'success');
+        saveState();
+      });
+
+      document.getElementById('btn-joker-double').addEventListener('click', () => {
+        const player = getCurrentPlayer();
+        if (!player || state.jokerUsed[player.team]) return;
+        state.jokerUsed[player.team] = true;
+        state.activeDoublePoints = true;
+        document.getElementById('player-joker-area').classList.add('hidden');
+        showToast('تم استخدام الجوكر لمضاعفة نقاط الجولة', 'success');
+        saveState();
+      });
+
+      // Finish Card View -> Pass to Host
+      document.getElementById('btn-finish-card-view').addEventListener('click', () => {
+        sfx.click();
+        stopPrepTimer();
+        openPassScreen('host');
+      });
+
+      // Host Timer Buttons
+      document.getElementById('btn-timer-start').addEventListener('click', () => { sfx.click(); startMainTimer(); });
+      document.getElementById('btn-timer-pause').addEventListener('click', () => { sfx.click(); pauseMainTimer(); });
+      document.getElementById('btn-timer-reset').addEventListener('click', () => { sfx.click(); resetMainTimer(); });
+      document.getElementById('btn-timer-add15').addEventListener('click', () => { sfx.click(); currentTimerLeft += 15; updateTimerUI(); });
+      document.getElementById('btn-timer-add30').addEventListener('click', () => { sfx.click(); currentTimerLeft += 30; updateTimerUI(); });
+
+      // Voting & Reveal
+      document.getElementById('btn-go-voting').addEventListener('click', enterVotingScreen);
+      document.getElementById('btn-back-to-host-from-vote').addEventListener('click', () => {
+        renderHostPanel();
+        switchScreen('host');
+      });
+      document.getElementById('btn-reveal-truth').addEventListener('click', revealTruthAndScore);
+      document.getElementById('btn-next-turn').addEventListener('click', advanceTurn);
+
+      // Drawers: Bulletin
+      document.getElementById('btn-open-bulletin').addEventListener('click', () => {
+        renderBulletin('all');
+        const d = document.getElementById('drawer-bulletin');
+        d.classList.remove('hidden');
+        d.classList.add('flex');
+      });
+      document.getElementById('btn-close-bulletin').addEventListener('click', () => {
+        const d = document.getElementById('drawer-bulletin');
+        d.classList.add('hidden');
+        d.classList.remove('flex');
+      });
+      document.querySelectorAll('.bulletin-filter').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          renderBulletin(e.currentTarget.dataset.filter);
+        });
+      });
+
+      // Drawers: Players Management
+      document.getElementById('btn-open-players').addEventListener('click', () => {
+        renderPlayersManage();
+        const d = document.getElementById('drawer-players');
+        d.classList.remove('hidden');
+        d.classList.add('flex');
+      });
+      document.getElementById('btn-close-players').addEventListener('click', () => {
+        const d = document.getElementById('drawer-players');
+        d.classList.add('hidden');
+        d.classList.remove('flex');
+      });
+
+      // Reset Game
+      document.getElementById('btn-reset-full-game').addEventListener('click', () => {
+        showConfirm('إنهاء اللعبة', 'هل أنت متأكد من مسح بيانات اللعبة الحالية والبدء من جديد', () => {
+          clearSavedState();
+          pauseMainTimer();
+          stopPrepTimer();
+          document.getElementById('drawer-players').classList.add('hidden');
+          document.getElementById('resume-box').classList.add('hidden');
+          switchScreen('welcome');
+        });
+      });
+    });
+  </script>
+</body>
+</html>س
