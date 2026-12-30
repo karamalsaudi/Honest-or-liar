@@ -1314,11 +1314,14 @@
         .filter((item) => !state.usedSceneIndices.includes(item.idx));
       const choice = available[Math.floor(Math.random() * available.length)];
       state.usedSceneIndices.push(choice.idx);
+      const cardId = 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
       return {
+        id: cardId,
         title: choice.s.title,
         prompt: choice.s.prompt,
         imageUrl: null,
         loadingImage: true,
+        imageError: false,
         truth: [...choice.s.truth],
         lie: [...choice.s.lie],
         source: 'مكتبة سريعة'
@@ -1334,23 +1337,26 @@
 
     async function hydrateCardImage(card) {
       if (!card || !card.prompt) return;
-      if (card.imageUrl) return;
+      if (card.imageUrl && !card.imageError) return;
+      const targetId = card.id;
       const seed = Math.floor(Math.random() * 999999);
       const url = buildAIImageUrl(card.prompt, seed);
       card.imageUrl = url;
       card.loadingImage = true;
+      card.imageError = false;
       renderCurrentCard();
 
       const preloader = new Image();
       preloader.onload = () => {
-        if (state.currentCard && state.currentCard.title === card.title) {
+        if (state.currentCard && state.currentCard.id === targetId) {
           state.currentCard.loadingImage = false;
+          state.currentCard.imageError = false;
           renderCurrentCard();
           saveState();
         }
       };
       preloader.onerror = () => {
-        if (state.currentCard && state.currentCard.title === card.title) {
+        if (state.currentCard && state.currentCard.id === targetId) {
           state.currentCard.loadingImage = false;
           state.currentCard.imageError = true;
           renderCurrentCard();
@@ -1373,38 +1379,46 @@
         const picked = pickRandomBuiltInCard();
         const seed = Math.floor(Math.random() * 999999);
         const imageUrl = buildAIImageUrl(picked.prompt, seed);
+        const targetId = picked.id;
 
         state.currentCard = {
+          id: targetId,
           title: picked.title,
           prompt: picked.prompt,
           imageUrl,
           loadingImage: true,
           imageError: false,
-          truth: picked.truth,
-          lie: picked.lie,
+          truth: [...picked.truth],
+          lie: [...picked.lie],
           source: 'ذكاء اصطناعي'
         };
+
+        renderCurrentCard();
 
         await new Promise((resolve) => {
           const img = new Image();
           const timeout = setTimeout(resolve, 12000);
           img.onload = () => {
             clearTimeout(timeout);
-            state.currentCard.loadingImage = false;
-            state.currentCard.imageError = false;
+            if (state.currentCard && state.currentCard.id === targetId) {
+              state.currentCard.loadingImage = false;
+              state.currentCard.imageError = false;
+            }
             resolve();
           };
           img.onerror = () => {
             clearTimeout(timeout);
-            state.currentCard.loadingImage = false;
-            state.currentCard.imageError = true;
+            if (state.currentCard && state.currentCard.id === targetId) {
+              state.currentCard.loadingImage = false;
+              state.currentCard.imageError = true;
+            }
             resolve();
           };
           img.src = imageUrl;
         });
 
         renderCurrentCard();
-        if (!state.currentCard.imageError) {
+        if (state.currentCard && !state.currentCard.imageError) {
           showToast('تم توليد الصورة مع شرح الصادق والكذاب بنجاح', 'success');
         } else {
           showToast('تعذر تحميل الصورة تحقق من الإنترنت وحاول مجددا', 'info');
