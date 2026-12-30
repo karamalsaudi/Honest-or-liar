@@ -1294,9 +1294,7 @@
       showToast('تم ترتيب الأدوار عشوائيا', 'success');
     }
 
-    // =========================================================
-    // 7. ACTIVE PLAYER & CARD SELECTION
-    // =========================================================
+    // Active players & current turn helpers
     function getActivePlayers() {
       return state.players.filter((p) => p.status === 'active');
     }
@@ -1308,128 +1306,147 @@
     }
 
     function pickRandomBuiltInCard() {
+      if (!Array.isArray(state.usedSceneIndices)) {
+        state.usedSceneIndices = [];
+      }
       if (state.usedSceneIndices.length >= builtInScenes.length) {
         state.usedSceneIndices = [];
       }
-      const available = builtInScenes
-        .map((s, idx) => ({ s, idx }))
-        .filter((item) => !state.usedSceneIndices.includes(item.idx));
-      const choice = available[Math.floor(Math.random() * available.length)];
-      state.usedSceneIndices.push(choice.idx);
-      const cardId = 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      let idx = Math.floor(Math.random() * builtInScenes.length);
+      let attempts = 0;
+      while (state.usedSceneIndices.includes(idx) && attempts < 40) {
+        idx = Math.floor(Math.random() * builtInScenes.length);
+        attempts++;
+      }
+      state.usedSceneIndices.push(idx);
+      const scene = builtInScenes[idx];
       return {
-        id: cardId,
-        title: choice.s.title,
-    // Generate image from prompt using Pollinations.ai (no API key needed, works on all devices & hosts)
-    function buildAIImageUrl(prompt, seed, model = 'flux') {
-      const encoded = encodeURIComponent(prompt);
-      const s = seed || Math.floor(Math.random() * 999999);
-      return `https://image.pollinations.ai/prompt/${encoded}?width=512&height=384&model=${model}&nologo=true&seed=${s}`;
+        id: 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: scene.title,
+        prompt: scene.prompt,
+        imageUrl: null,
+        loadingImage: false,
+        imageError: false,
+        truth: [...scene.truth],
+        lie: [...scene.lie],
+        source: 'مكتبة سريعة'
+      };
     }
 
+    // Generate image via Gemini 3.1 Flash Image (high-quality cartoon illustrations matching the card)
+    async function callGeminiImageAPI(prompt, retries = 2) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [{ text: `${prompt}, rich detailed funny cartoon comic book illustration style, expressive characters, warm vibrant colors, clean background, no gibberish text` }]
+        }],
+        generationConfig: {
+          responseModalities: ['IMAGE'],
+          imageConfig: { aspectRatio: '4:3' }
+        }
+      };
+
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) {
+            if (attempt < retries) {
+              await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+              continue;
+            }
+            return null;
+          }
+          const result = await response.json();
+          const part = result?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+          if (part && part.inlineData && part.inlineData.data) {
+            const mime = part.inlineData.mimeType || 'image/png';
+            return `data:${mime};base64,${part.inlineData.data}`;
+          }
+          return null;
+        } catch (err) {
+          if (attempt < retries) {
+            await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+            continue;
+          }
+          return null;
+        }
+      }
+      return null;
+    }
+
+    // Automatically generate high-quality Gemini cartoon illustration when a card is revealed or swapped
     async function hydrateCardImage(card) {
-      if (!card || !card.prompt) return;
-      if (card.imageUrl && !card.imageError) return;
+      if (!card || card.imageUrl) return;
       const targetId = card.id;
-      const seed = Math.floor(Math.random() * 999999);
-      const primaryUrl = buildAIImageUrl(card.prompt, seed, 'turbo');
-      const fallbackUrl = buildAIImageUrl(card.prompt, seed + 1, 'flux');
-      card.imageUrl = primaryUrl;
       card.loadingImage = true;
       card.imageError = false;
       renderCurrentCard();
 
-      const tryLoad = (url, isFallback = false) => {
-        const preloader = new Image();
-        preloader.referrerPolicy = 'no-referrer';
-        preloader.onload = () => {
-          if (state.currentCard && state.currentCard.id === targetId) {
-            state.currentCard.imageUrl = url;
-            state.currentCard.loadingImage = false;
-            state.currentCard.imageError = false;
-            renderCurrentCard();
-            saveState();
-          }
-        };
-        preloader.onerror = () => {
-          if (!isFallback) {
-            tryLoad(fallbackUrl, true);
-          } else if (state.currentCard && state.currentCard.id === targetId) {
-            state.currentCard.loadingImage = false;
-            state.currentCard.imageError = true;
-            renderCurrentCard();
-          }
-        };
-        preloader.src = url;
-      };
+      const generatedDataUrl = await callGeminiImageAPI(card.prompt);
+      if (!state.currentCard || state.currentCard.id !== targetId) return;
 
-      tryLoad(primaryUrl, false);
+      card.loadingImage = false;
+      if (generatedDataUrl) {
+        card.imageUrl = generatedDataUrl;
+        card.imageError = false;
+      } else {
+        card.imageError = true;
+      }
+      renderCurrentCard();
+      saveState();
     }
 
-    // AI Image + Structured Scene Description Generation (works reliably without API keys)
+    // AI Image + Structured Scene Description Generation via Gemini 3.1 Flash Image
     async function generateAICard() {
       const btnText = document.getElementById('btn-ai-text');
       const btn = document.getElementById('btn-ai-generate');
       btn.disabled = true;
       btnText.textContent = 'جاري توليد الصورة...';
 
-      const visualBox = document.getElementById('card-visual-container');
-      visualBox.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري رسم مشهد غريب وجديد بالذكاء الاصطناعي...</span></div>`;
+      const picked = pickRandomBuiltInCard();
+      const targetId = picked.id;
+
+      state.currentCard = {
+        id: targetId,
+        title: picked.title,
+        prompt: picked.prompt,
+        imageUrl: null,
+        loadingImage: true,
+        imageError: false,
+        truth: [...picked.truth],
+        lie: [...picked.lie],
+        source: 'ذكاء اصطناعي'
+      };
+
+      renderCurrentCard();
 
       try {
-        const picked = pickRandomBuiltInCard();
-        const seed = Math.floor(Math.random() * 999999);
-        const imageUrl = buildAIImageUrl(picked.prompt, seed, 'turbo');
-        const targetId = picked.id;
-
-        state.currentCard = {
-          id: targetId,
-          title: picked.title,
-          prompt: picked.prompt,
-          imageUrl,
-          loadingImage: true,
-          imageError: false,
-          truth: [...picked.truth],
-          lie: [...picked.lie],
-          source: 'ذكاء اصطناعي'
-        };
-
-        renderCurrentCard();
-
-        await new Promise((resolve) => {
-          const img = new Image();
-          img.referrerPolicy = 'no-referrer';
-          const timeout = setTimeout(resolve, 14000);
-          img.onload = () => {
-            clearTimeout(timeout);
-            if (state.currentCard && state.currentCard.id === targetId) {
-              state.currentCard.loadingImage = false;
-              state.currentCard.imageError = false;
-            }
-            resolve();
-          };
-          img.onerror = () => {
-            clearTimeout(timeout);
-            if (state.currentCard && state.currentCard.id === targetId) {
-              state.currentCard.loadingImage = false;
-              state.currentCard.imageError = true;
-            }
-            resolve();
-          };
-          img.src = imageUrl;
-        });
-
-        renderCurrentCard();
-        if (state.currentCard && !state.currentCard.imageError) {
-          showToast('تم توليد الصورة مع شرح الصادق والكذاب بنجاح', 'success');
-        } else {
-          showToast('تعذر تحميل الصورة تحقق من الإنترنت وحاول مجددا', 'info');
+        const generatedDataUrl = await callGeminiImageAPI(picked.prompt);
+        if (state.currentCard && state.currentCard.id === targetId) {
+          state.currentCard.loadingImage = false;
+          if (generatedDataUrl) {
+            state.currentCard.imageUrl = generatedDataUrl;
+            state.currentCard.imageError = false;
+            showToast('تم توليد الصورة الكرتونية بنجاح', 'success');
+          } else {
+            state.currentCard.imageError = true;
+            showToast('تعذر الاتصال بمولد الصور تأكد من تشغيل اللعبة داخل Preview أو توفر مفتاح API', 'error');
+          }
+          renderCurrentCard();
         }
       } catch (e) {
-        state.currentCard = pickRandomBuiltInCard();
-        renderCurrentCard();
-        hydrateCardImage(state.currentCard);
-        showToast('تعذر الاتصال بالمولد تم سحب مشهد جديد', 'info');
+        if (state.currentCard && state.currentCard.id === targetId) {
+          state.currentCard.loadingImage = false;
+          state.currentCard.imageError = true;
+          renderCurrentCard();
+        }
+        showToast('حدث خطأ أثناء توليد الصورة', 'error');
       } finally {
         btn.disabled = false;
         btnText.textContent = 'توليد صورة جديدة بالذكاء الاصطناعي';
@@ -1444,20 +1461,11 @@
       document.getElementById('card-source-badge').textContent = c.source;
       const box = document.getElementById('card-visual-container');
       if (c.imageUrl && !c.imageError) {
-        box.innerHTML = `
-          ${c.loadingImage ? `<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-polar/90 z-10"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold text-charcoal/70">جاري تجهيز الصورة...</span></div>` : ''}
-          <img src="${c.imageUrl}" referrerpolicy="no-referrer" alt="${c.title}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
-          <div class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 text-charcoal/70 p-6 text-center bg-polar">
-            <i data-lucide="image-off" class="h-10 w-10 text-racing"></i>
-            <span class="text-sm font-extrabold text-charcoal">${c.title}</span>
-            <span class="text-xs font-bold text-charcoal/60">تعذر تحميل الصورة تأكد من اتصال الإنترنت</span>
-          </div>
-        `;
-        refreshIcons();
+        box.innerHTML = `<img src="${c.imageUrl}" alt="${c.title}" class="w-full h-full object-cover" />`;
       } else if (c.loadingImage) {
-        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري تجهيز الصورة عالية الجودة للمشهد...</span></div>`;
+        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-3 text-charcoal/75 p-6 text-center"><div class="h-10 w-10 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-sm font-extrabold">جاري رسم الصورة الكرتونية الغريبة...</span><span class="text-[11px] font-bold text-charcoal/50">${c.title}</span></div>`;
       } else {
-        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-6 text-center"><i data-lucide="image" class="h-10 w-10 text-glacierDark"></i><span class="text-sm font-extrabold text-charcoal">${c.title}</span><span class="text-xs font-bold text-charcoal/60">اضغط على زر التوليد لإعادة المحاولة</span></div>`;
+        box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-5 text-center"><i data-lucide="image-off" class="h-9 w-9 text-racing"></i><span class="text-xs font-extrabold text-charcoal">${c.title}</span><span class="text-[11px] font-bold text-charcoal/55">اضغط على زر التوليد لإعادة المحاولة</span></div>`;
         refreshIcons();
       }
 
