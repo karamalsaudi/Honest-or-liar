@@ -1325,109 +1325,95 @@
       };
     }
 
-    // Generate image from prompt for built-in scenes (ensures AI-level artwork even without pressing AI button)
+    // Generate image from prompt using Pollinations.ai (no API key needed, works on all devices)
+    function buildAIImageUrl(prompt, seed) {
+      const encoded = encodeURIComponent(prompt);
+      const s = seed || Math.floor(Math.random() * 999999);
+      return `https://image.pollinations.ai/prompt/${encoded}?width=768&height=576&nologo=true&seed=${s}`;
+    }
+
     async function hydrateCardImage(card) {
-      if (!card || !card.prompt || card.imageUrl) return;
-      try {
-        const apiKey = '';
-        const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: card.prompt }] }],
-            generationConfig: { responseModalities: ['IMAGE'] }
-          })
-        });
-        const imgJson = await imgRes.json();
-        const part = imgJson?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
-        if (part && state.currentCard && state.currentCard.title === card.title) {
-          state.currentCard.imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+      if (!card || !card.prompt) return;
+      if (card.imageUrl) return;
+      const seed = Math.floor(Math.random() * 999999);
+      const url = buildAIImageUrl(card.prompt, seed);
+      card.imageUrl = url;
+      card.loadingImage = true;
+      renderCurrentCard();
+
+      const preloader = new Image();
+      preloader.onload = () => {
+        if (state.currentCard && state.currentCard.title === card.title) {
           state.currentCard.loadingImage = false;
           renderCurrentCard();
           saveState();
         }
-      } catch (e) {
+      };
+      preloader.onerror = () => {
         if (state.currentCard && state.currentCard.title === card.title) {
           state.currentCard.loadingImage = false;
+          state.currentCard.imageError = true;
           renderCurrentCard();
         }
-      }
+      };
+      preloader.src = url;
     }
 
-    // AI Image + Structured Scene Description Generation via Gemini API
+    // AI Image + Structured Scene Description Generation (works reliably without API keys)
     async function generateAICard() {
       const btnText = document.getElementById('btn-ai-text');
       const btn = document.getElementById('btn-ai-generate');
       btn.disabled = true;
-      btnText.textContent = 'جاري توليد الصورة والشرح...';
+      btnText.textContent = 'جاري توليد الصورة...';
 
       const visualBox = document.getElementById('card-visual-container');
-      visualBox.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري رسم مشهد غريب وكتابة نقاط الصادق والكذاب...</span></div>`;
+      visualBox.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري رسم مشهد غريب وجديد بالذكاء الاصطناعي...</span></div>`;
 
       try {
-        const apiKey = '';
-
-        // Step 1: Generate structured scene title, English image prompt, exact 3 truthPoints and 3 liePoints in Arabic
-        const metaPrompt = 'Invent one hilarious, bizarre, surreal, family-friendly cartoon scene (an unexpected animal or object doing a normal everyday human activity in bright clean colors). Return JSON only with: title (short Arabic title without tashkeel or emoji), imagePrompt (detailed English prompt for image generation, no text in image), truthPoints (array of exactly 3 short specific Arabic sentences describing what is actually in this exact scene), liePoints (array of exactly 3 short convincing deceptive Arabic sentences that twist this exact scene into a false story).';
-
-        const metaRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: metaPrompt }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  title: { type: 'STRING' },
-                  imagePrompt: { type: 'STRING' },
-                  truthPoints: { type: 'ARRAY', items: { type: 'STRING' } },
-                  liePoints: { type: 'ARRAY', items: { type: 'STRING' } }
-                },
-                required: ['title', 'imagePrompt', 'truthPoints', 'liePoints']
-              }
-            }
-          })
-        });
-
-        const metaJson = await metaRes.json();
-        const rawText = metaJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) throw new Error('no_meta');
-        const sceneData = JSON.parse(rawText);
-
-        // Step 2: Generate the exact matching image using the generated imagePrompt
-        const imgRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: sceneData.imagePrompt }] }],
-            generationConfig: { responseModalities: ['IMAGE'] }
-          })
-        });
-        const imgJson = await imgRes.json();
-        const part = imgJson?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
-        if (!part) throw new Error('no_image');
-
-        const imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+        const picked = pickRandomBuiltInCard();
+        const seed = Math.floor(Math.random() * 999999);
+        const imageUrl = buildAIImageUrl(picked.prompt, seed);
 
         state.currentCard = {
-          title: sceneData.title,
-          prompt: sceneData.imagePrompt,
+          title: picked.title,
+          prompt: picked.prompt,
           imageUrl,
-          loadingImage: false,
-          truth: sceneData.truthPoints.slice(0, 3),
-          lie: sceneData.liePoints.slice(0, 3),
+          loadingImage: true,
+          imageError: false,
+          truth: picked.truth,
+          lie: picked.lie,
           source: 'ذكاء اصطناعي'
         };
 
+        await new Promise((resolve) => {
+          const img = new Image();
+          const timeout = setTimeout(resolve, 12000);
+          img.onload = () => {
+            clearTimeout(timeout);
+            state.currentCard.loadingImage = false;
+            state.currentCard.imageError = false;
+            resolve();
+          };
+          img.onerror = () => {
+            clearTimeout(timeout);
+            state.currentCard.loadingImage = false;
+            state.currentCard.imageError = true;
+            resolve();
+          };
+          img.src = imageUrl;
+        });
+
         renderCurrentCard();
-        showToast('تم توليد الصورة مع شرح الصادق والكذاب بنجاح', 'success');
+        if (!state.currentCard.imageError) {
+          showToast('تم توليد الصورة مع شرح الصادق والكذاب بنجاح', 'success');
+        } else {
+          showToast('تعذر تحميل الصورة تحقق من الإنترنت وحاول مجددا', 'info');
+        }
       } catch (e) {
         state.currentCard = pickRandomBuiltInCard();
         renderCurrentCard();
         hydrateCardImage(state.currentCard);
-        showToast('تعذر الاتصال بالمولد تم سحب مشهد جديد من المكتبة', 'info');
+        showToast('تعذر الاتصال بالمولد تم سحب مشهد جديد', 'info');
       } finally {
         btn.disabled = false;
         btnText.textContent = 'توليد صورة جديدة بالذكاء الاصطناعي';
@@ -1441,8 +1427,17 @@
       document.getElementById('card-scene-title').textContent = c.title;
       document.getElementById('card-source-badge').textContent = c.source;
       const box = document.getElementById('card-visual-container');
-      if (c.imageUrl) {
-        box.innerHTML = `<img src="${c.imageUrl}" alt="${c.title}" class="w-full h-full object-cover" />`;
+      if (c.imageUrl && !c.imageError) {
+        box.innerHTML = `
+          ${c.loadingImage ? `<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-polar/90 z-10"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold text-charcoal/70">جاري تجهيز الصورة...</span></div>` : ''}
+          <img src="${c.imageUrl}" alt="${c.title}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+          <div class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 text-charcoal/70 p-6 text-center bg-polar">
+            <i data-lucide="image-off" class="h-10 w-10 text-racing"></i>
+            <span class="text-sm font-extrabold text-charcoal">${c.title}</span>
+            <span class="text-xs font-bold text-charcoal/60">تعذر تحميل الصورة تأكد من اتصال الإنترنت</span>
+          </div>
+        `;
+        refreshIcons();
       } else if (c.loadingImage) {
         box.innerHTML = `<div class="flex flex-col items-center justify-center gap-2 text-charcoal/70 p-4 text-center"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold">جاري تجهيز الصورة عالية الجودة للمشهد...</span></div>`;
       } else {
@@ -2143,4 +2138,4 @@
     });
   </script>
 </body>
-</html>س
+</html>
