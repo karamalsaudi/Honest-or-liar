@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <title>صادق أم كذاب</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -1060,21 +1061,22 @@
               const twist = bizarreTwists[tIdx];
               for (let stIdx = 0; stIdx < bizarreStyles.length && scenes.length < targetCount; stIdx++) {
                 const style = bizarreStyles[stIdx];
-                const title = `${subj.ar} ${act.ar} ${place.ar} ${twist.ar} ${style.ar}`;
+                // Simplified single-focus prompt so the AI draws the EXACT subject + action clearly without conflicting backgrounds
+                const title = `${subj.ar} ${act.ar} ${twist.ar}`;
                 if (seenKeys.has(title)) continue;
                 seenKeys.add(title);
 
                 scenes.push({
                   title,
-                  prompt: `A funny surreal ${style.en} of a ${subj.en} ${act.en} ${place.en} while ${twist.en}, crisp family friendly art style, no text`,
+                  prompt: `${style.en}, a single ${subj.en} ${act.en}, ${twist.en}, centered subject, clear simple background, bright lighting, highly detailed, no text, no watermark`,
                   truth: [
-                    `${subj.real} في موقف عبثي واضح`,
-                    `${place.real} حيث ${act.real}`,
-                    `${twist.real} ضمن تفاصيل الصورة (${style.real})`
+                    `${subj.real} في منتصف الصورة بشكل واضح`,
+                    `يقوم بـ: ${act.real}`,
+                    `${twist.real} (${style.real})`
                   ],
                   lie: [
                     `المشهد يظهر ${subj.fake} فقط بدون أي تناقض`,
-                    `${place.fake} والشخصية ${act.fake}`,
+                    `الشخصية ${act.fake}`,
                     `التفاصيل تؤكد أن ${twist.fake}`
                   ]
                 });
@@ -1318,21 +1320,11 @@
       return {
         id: cardId,
         title: choice.s.title,
-        prompt: choice.s.prompt,
-        imageUrl: null,
-        loadingImage: true,
-        imageError: false,
-        truth: [...choice.s.truth],
-        lie: [...choice.s.lie],
-        source: 'مكتبة سريعة'
-      };
-    }
-
-    // Generate image from prompt using Pollinations.ai (no API key needed, works on all devices)
-    function buildAIImageUrl(prompt, seed) {
+    // Generate image from prompt using Pollinations.ai (no API key needed, works on all devices & hosts)
+    function buildAIImageUrl(prompt, seed, model = 'flux') {
       const encoded = encodeURIComponent(prompt);
       const s = seed || Math.floor(Math.random() * 999999);
-      return `https://image.pollinations.ai/prompt/${encoded}?width=768&height=576&nologo=true&seed=${s}`;
+      return `https://image.pollinations.ai/prompt/${encoded}?width=512&height=384&model=${model}&nologo=true&seed=${s}`;
     }
 
     async function hydrateCardImage(card) {
@@ -1340,29 +1332,38 @@
       if (card.imageUrl && !card.imageError) return;
       const targetId = card.id;
       const seed = Math.floor(Math.random() * 999999);
-      const url = buildAIImageUrl(card.prompt, seed);
-      card.imageUrl = url;
+      const primaryUrl = buildAIImageUrl(card.prompt, seed, 'turbo');
+      const fallbackUrl = buildAIImageUrl(card.prompt, seed + 1, 'flux');
+      card.imageUrl = primaryUrl;
       card.loadingImage = true;
       card.imageError = false;
       renderCurrentCard();
 
-      const preloader = new Image();
-      preloader.onload = () => {
-        if (state.currentCard && state.currentCard.id === targetId) {
-          state.currentCard.loadingImage = false;
-          state.currentCard.imageError = false;
-          renderCurrentCard();
-          saveState();
-        }
+      const tryLoad = (url, isFallback = false) => {
+        const preloader = new Image();
+        preloader.referrerPolicy = 'no-referrer';
+        preloader.onload = () => {
+          if (state.currentCard && state.currentCard.id === targetId) {
+            state.currentCard.imageUrl = url;
+            state.currentCard.loadingImage = false;
+            state.currentCard.imageError = false;
+            renderCurrentCard();
+            saveState();
+          }
+        };
+        preloader.onerror = () => {
+          if (!isFallback) {
+            tryLoad(fallbackUrl, true);
+          } else if (state.currentCard && state.currentCard.id === targetId) {
+            state.currentCard.loadingImage = false;
+            state.currentCard.imageError = true;
+            renderCurrentCard();
+          }
+        };
+        preloader.src = url;
       };
-      preloader.onerror = () => {
-        if (state.currentCard && state.currentCard.id === targetId) {
-          state.currentCard.loadingImage = false;
-          state.currentCard.imageError = true;
-          renderCurrentCard();
-        }
-      };
-      preloader.src = url;
+
+      tryLoad(primaryUrl, false);
     }
 
     // AI Image + Structured Scene Description Generation (works reliably without API keys)
@@ -1378,7 +1379,7 @@
       try {
         const picked = pickRandomBuiltInCard();
         const seed = Math.floor(Math.random() * 999999);
-        const imageUrl = buildAIImageUrl(picked.prompt, seed);
+        const imageUrl = buildAIImageUrl(picked.prompt, seed, 'turbo');
         const targetId = picked.id;
 
         state.currentCard = {
@@ -1397,7 +1398,8 @@
 
         await new Promise((resolve) => {
           const img = new Image();
-          const timeout = setTimeout(resolve, 12000);
+          img.referrerPolicy = 'no-referrer';
+          const timeout = setTimeout(resolve, 14000);
           img.onload = () => {
             clearTimeout(timeout);
             if (state.currentCard && state.currentCard.id === targetId) {
@@ -1444,7 +1446,7 @@
       if (c.imageUrl && !c.imageError) {
         box.innerHTML = `
           ${c.loadingImage ? `<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-polar/90 z-10"><div class="h-8 w-8 rounded-full border-4 border-glacier border-t-racing animate-spin"></div><span class="text-xs font-extrabold text-charcoal/70">جاري تجهيز الصورة...</span></div>` : ''}
-          <img src="${c.imageUrl}" alt="${c.title}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+          <img src="${c.imageUrl}" referrerpolicy="no-referrer" alt="${c.title}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
           <div class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 text-charcoal/70 p-6 text-center bg-polar">
             <i data-lucide="image-off" class="h-10 w-10 text-racing"></i>
             <span class="text-sm font-extrabold text-charcoal">${c.title}</span>
